@@ -42,7 +42,12 @@ owner, and an installed actions runner to copy binaries from.
    cp ~/dev/platform/repo/queue/com.garyvalley.ci-weekly.plist ~/Library/LaunchAgents/
    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.garyvalley.ci-weekly.plist
    ```
-3. **Each app** (App contract below), then retire that app's old per-repo runner.
+3. **Site listing sync** (every 5 minutes; Site listings below).
+   ```sh
+   cp ~/dev/platform/repo/queue/com.garyvalley.site-sync.plist ~/Library/LaunchAgents/
+   launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.garyvalley.site-sync.plist
+   ```
+4. **Each app** (App contract below), then retire that app's old per-repo runner.
 
 Nothing here deploys: the platform builds no images (`ci.env`).
 
@@ -56,7 +61,7 @@ None live in this repository; it is public. Where each comes from:
 | `KUBE_CONFIG` | each app's `production` environment secret | `make deploy` |
 | App deploy secrets (`CLOUDFLARE_TUNNEL_TOKEN`, …) | each app's `production` environment | the app's deploy script, via `bin/secret` |
 | Renovate token | `~/dev/renovate/secrets/renovate-token.txt` | update PRs |
-| `gh` sign-in | the Mac's keychain | the weekly pass |
+| `gh` sign-in | the Mac's keychain | the weekly pass and the site listing sync |
 
 Every app passes its secrets to `app-ci.yml@main` (`secrets: inherit`), so
 whoever can change this repository's `main` can reach every app's secrets.
@@ -69,6 +74,9 @@ deletion; only organization owners can write here.
   PR. Apps call `@main`, so the merge changes every app's next run. Try a risky
   change on one app first by pointing its stub at your branch.
 - **Run CI locally:** `make ci` in any app (with `~/dev/platform/repo` checked out).
+- **Change where an app shows on poweredbycheese.com** (its hobby, or live,
+  beta or building): edit `site.env` in the app's repository and merge it. The
+  homepage pull request follows within 5 minutes (`queue/site-sync.sh` to run it now).
 - **Run the weekly pass now:** `queue/weekly.sh` (or `queue/weekly.sh cheddar`).
 - **Add an app:** follow the contract below, then add it to `apps.txt` and to
   `~/dev/renovate/config.js`.
@@ -101,6 +109,8 @@ Each app has:
 
 - `.github/workflows/ci.yml`: a copy of `templates/app-ci-stub.yml`, unchanged.
 - `ci.env`: `IMAGES` and `DEPLOY` (`templates/ci.env`).
+- `site.env`: `HOBBY` and `STATUS`, where it shows on the site (`templates/site.env`;
+  Site listings below).
 - A Makefile that starts with
   ```make
   APP := <repository name>
@@ -130,8 +140,35 @@ placeholder, so a job's GHCR sign-in never outlives it.
 ### The weekly pass
 
 `queue/weekly.sh`, Mondays 06:47, after Renovate (05:17) has opened and
-automerged the week's updates and security patches. For each app in
-`apps.txt`, in order, it starts the app's CI on its default branch with
-`rescan=true` (every check, no deploy) and waits for it before the next. Apps
+automerged the week's updates and security patches. It first runs the site
+listing sync (below). Then, for each app in `apps.txt`, in order, it starts
+the app's CI on its default branch with `rescan=true` (every check, no deploy) and waits for it before the next. Apps
 not yet on the shared CI are skipped. A failure shows a macOS notification and
 is logged in `~/dev/platform/artifacts/weekly.log`.
+
+### Site listings (`site.env`)
+
+Each app says where it shows on poweredbycheese.com in `site.env` at the root
+of its repository, in the same `KEY=value` form as `ci.env`:
+
+```sh
+HOBBY=coding     # the hobby page it is listed under: coding, cycling, woodworking, golf
+STATUS=live      # live, beta or building (building shows no Open link)
+```
+
+The homepage keeps everything else about the product (its page, picture,
+colours and order) and names the app in each page's front matter
+(`app: <repository>`). `queue/site-sync.sh` reads every app's `site.env` from
+its default branch and, where a page disagrees, sets its `status:` or moves it
+to `content/<hobby>/`, on the homepage branch `site-sync`, and opens a pull
+request (or comments on the open one). Homepage CI checks it and automerge
+publishes it. It runs every 5 minutes (LaunchAgent
+`com.garyvalley.site-sync`, log `~/dev/platform/artifacts/site-sync.log`) and
+at the start of the weekly pass, which reports a failure in its notification.
+
+It changes nothing it can't check: a missing `site.env` leaves the page as it
+is, and an unknown hobby or status is logged as a failure. Moving a page to
+another hobby changes its address, so that pull request also needs the page's
+share card (`node scripts/make-share-cards.mjs`) and the site tests' product
+list updated on its branch; the sync keeps adding to an open pull request
+rather than replacing it, so those fixes stay.

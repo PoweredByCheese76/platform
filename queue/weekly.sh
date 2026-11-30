@@ -4,6 +4,7 @@
 # week's updates and security patches. It reruns every check on the latest
 # code with the latest advisories and deploys nothing (rescan=true). Runs from
 # the LaunchAgent com.garyvalley.ci-weekly; log in ~/dev/platform/artifacts/.
+# A full pass starts with queue/site-sync.sh (the homepage's product listings).
 #
 #   queue/weekly.sh [APP ...]     # default: every app in apps.txt
 set -uo pipefail
@@ -11,12 +12,20 @@ here=$(cd "$(dirname "$0")/.." && pwd -P)
 org=PoweredByCheese76
 export PATH=/opt/homebrew/bin:/usr/local/bin:$PATH
 
+all=false
 if [ $# -eq 0 ]; then
+  all=true
   # shellcheck disable=SC2046 # one app name per line, no spaces
   set -- $(grep -v '^#' "$here/apps.txt")
 fi
 
 failed=()
+# A full pass first brings the homepage's product listings in step with every
+# app's site.env (queue/site-sync.sh; its own log is site-sync.log): a change
+# missed during the week opens its homepage pull request now.
+if [ "$all" = true ] && ! "$here/queue/site-sync.sh" >> "$HOME/dev/platform/artifacts/site-sync.log" 2>&1; then
+  echo "$(date '+%F %T') site-sync: FAILED (see site-sync.log)"; failed+=(site-sync)
+fi
 for app in "$@"; do
   repo=$org/$app
   if ! gh api "repos/$repo/contents/ci.env" --silent 2>/dev/null; then
