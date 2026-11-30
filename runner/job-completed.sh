@@ -6,7 +6,9 @@
 # the job's checkout, and any sign-in the job left in Docker's config. Caches
 # survive: *-cache volumes (trivy's database), build cache under a week old,
 # tagged images.
-set -uo pipefail
+# The runner starts hooks with `bash -e -o pipefail`: cleanup must never fail a
+# job, so a step that finds nothing to remove is not an error.
+set +e -uo pipefail
 state=${RUNNER_STATE:?set in the runner .env}
 
 if [ -f "$state/containers" ]; then

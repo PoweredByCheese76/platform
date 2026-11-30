@@ -14,8 +14,13 @@ set -euo pipefail
 src=${1:?usage: install.sh SOURCE_RUNNER_DIR < registration-token}
 here=$(cd "$(dirname "$0")" && pwd -P)
 dest=$(cd "$here/../.." && pwd -P)/runner
-IFS= read -r token
+# pbpaste gives no trailing newline, so read "fails" at EOF: keep what it read.
+# The whole `./config.sh --url ... --token XXX` line from GitHub's page works too.
+IFS= read -r token || true
+case "$token" in *--token*) token=$(printf '%s' "$token" | sed 's/.*--token[[:space:]]*//; s/[[:space:]].*//') ;; esac
+token=$(printf '%s' "$token" | tr -d '[:space:]')
 [ -n "$token" ] || { echo "no registration token on stdin" >&2; exit 2; }
+echo "Setting up the runner in $dest"
 
 mkdir -p "$dest"
 if [ ! -x "$dest/config.sh" ]; then
@@ -41,6 +46,12 @@ RUNNER_STATE=$dest/state
 ENV
 
 cd "$dest"
+if [ -f .runner ]; then
+  echo "Already registered; restarting it with this configuration."
+  ./svc.sh stop >/dev/null 2>&1 || true
+  ./svc.sh start
+  exit 0
+fi
 ./config.sh --unattended --replace --url https://github.com/PoweredByCheese76 \
   --token "$token" --name mac --labels ci --work _work
 ./svc.sh install
