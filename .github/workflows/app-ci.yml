@@ -77,12 +77,14 @@ jobs:
 
   trivy:
     name: CVE scan (dependencies and images)
+    needs: config
     runs-on: [self-hosted, ci]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: PoweredByCheese76/platform/.github/actions/setup@main # nosemgrep: github-actions-mutable-action-tag -- this repo, on purpose: every app follows platform main (README)
       - run: make trivy TAG="$GITHUB_SHA"
-      - if: always()
+      # Only apps with images have a clean target (README, "App contract").
+      - if: always() && needs.config.outputs.images == 'true'
         run: make clean TAG="$GITHUB_SHA"
 
   smoke:
