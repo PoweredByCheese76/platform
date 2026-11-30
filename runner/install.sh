@@ -46,6 +46,12 @@ RUNNER_STATE=$dest/state
 ENV
 
 cd "$dest"
+if [ -f .runner ]; then
+  echo "Already registered; restarting it with this configuration."
+  ./svc.sh stop >/dev/null 2>&1 || true
+  ./svc.sh start
+  exit 0
+fi
 ./config.sh --unattended --replace --url https://github.com/PoweredByCheese76 \
   --token "$token" --name mac --labels ci --work _work
 ./svc.sh install
