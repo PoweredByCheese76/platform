@@ -1,0 +1,37 @@
+# Copy to <app>/.github/workflows/ci.yml unchanged: it is the same in every app.
+# The pipeline itself is PoweredByCheese76/platform's app-ci.yml; what differs
+# per app is the app's Makefile, k8s/ and ci.env.
+name: CI and deploy
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      rescan:
+        description: Every check, no deploy (the weekly pass)
+        type: boolean
+        default: false
+
+# The most any shared job needs; each job asks for less.
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+  packages: write
+
+concurrency:
+  # A production deploy is never cancelled halfway; PR runs supersede each other.
+  group: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.head_ref) || 'production' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  ci:
+    # A pull request from a fork never runs on the Mac: on a public repo that
+    # would hand a stranger's code to the runner.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    uses: PoweredByCheese76/platform/.github/workflows/app-ci.yml@main
+    with:
+      rescan: ${{ inputs.rescan == true }}
+    secrets: inherit # nosemgrep: secrets-inherit -- deploy needs the app's own secrets; platform main is protected (README)

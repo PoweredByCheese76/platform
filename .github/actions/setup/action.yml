@@ -1,0 +1,16 @@
+# Every app-ci.yml job runs this after checking out the app. The runner fetches
+# this action with the whole platform repo, at the same ref app-ci.yml was
+# called at, so the job gets ci.mk and bin/ from that one version.
+name: Platform setup
+description: Points the job at the platform files (PLATFORM) and the app's GHCR prefix (IMAGE_PREFIX).
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        platform=$(cd "$ACTION_PATH/../../.." && pwd)
+        prefix=$(printf 'ghcr.io/%s' "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')
+        echo "PLATFORM=$platform" >> "$GITHUB_ENV"
+        echo "IMAGE_PREFIX=$prefix" >> "$GITHUB_ENV"

@@ -1,0 +1,200 @@
+# The one CI and deploy pipeline every app runs. Each app's own
+# .github/workflows/ci.yml is a short stub that calls this file
+# (templates/app-ci-stub.yml), so a rule changed here changes for every app at
+# once, with no per-app pull request.
+#
+# Every job runs on the organization's one Mac runner ([self-hosted, ci]) and
+# calls a `make` target from the app's Makefile (contract: README.md), so
+# `make ci` in the app runs the same checks with no GitHub at all. What differs
+# between apps lives in the app's own folder: its Makefile targets, its k8s/
+# manifests, and ci.env (IMAGES, DEPLOY).
+name: App CI
+
+on:
+  workflow_call:
+    inputs:
+      rescan:
+        description: "Weekly rescan of main (queue/weekly.sh): every check, no deploy."
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  config:
+    name: Read ci.env
+    runs-on: [self-hosted, ci]
+    outputs:
+      images: ${{ steps.read.outputs.images }}
+      deploy: ${{ steps.read.outputs.deploy }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - id: read
+        run: |
+          [ -f ci.env ] || { echo "::error::ci.env is missing (see PoweredByCheese76/platform README)"; exit 1; }
+          images=$(sed -n 's/^IMAGES=//p' ci.env)
+          deploy=$(sed -n 's/^DEPLOY=//p' ci.env)
+          case "$images$deploy" in truetrue|truefalse|falsefalse) ;; *)
+            echo "::error::ci.env needs IMAGES and DEPLOY set to true or false (DEPLOY=true needs IMAGES=true)"; exit 1 ;; esac
+          echo "images=$images" >> "$GITHUB_OUTPUT"
+          echo "deploy=$deploy" >> "$GITHUB_OUTPUT"
+
+  verify:
+    name: Lint, typecheck, tests and build
+    runs-on: [self-hosted, ci]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: PoweredByCheese76/platform/.github/actions/setup@main # nosemgrep: github-actions-mutable-action-tag -- this repo, on purpose: every app follows platform main (README)
+      - run: make verify
+
+  audit:
+    # Its own job: a new advisory can turn it red with no code change, and
+    # that must not hide whether the code still builds.
+    name: Dependency audit
+    runs-on: [self-hosted, ci]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: PoweredByCheese76/platform/.github/actions/setup@main # nosemgrep: github-actions-mutable-action-tag -- this repo, on purpose: every app follows platform main (README)
+      - run: make audit
+
+  secret-scan:
+    name: Secret scan (gitleaks, whole history)
+    runs-on: [self-hosted, ci]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { fetch-depth: 0 }
+      - uses: PoweredByCheese76/platform/.github/actions/setup@main # nosemgrep: github-actions-mutable-action-tag -- this repo, on purpose: every app follows platform main (README)
+      - run: make secret-scan
+
+  sast:
+    name: Static analysis (Semgrep)
+    runs-on: [self-hosted, ci]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: PoweredByCheese76/platform/.github/actions/setup@main # nosemgrep: github-actions-mutable-action-tag -- this repo, on purpose: every app follows platform main (README)
+      - run: make sast
+
+  trivy:
+    name: CVE scan (dependencies and images)
+    runs-on: [self-hosted, ci]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: PoweredByCheese76/platform/.github/actions/setup@main # nosemgrep: github-actions-mutable-action-tag -- this repo, on purpose: every app follows platform main (README)
+      - run: make trivy TAG="$GITHUB_SHA"
+      - if: always()
+        run: make clean TAG="$GITHUB_SHA"
+
+  smoke:
+    # The real images, run as the cluster runs them.
+    name: Image smoke test
+    needs: config
+    if: needs.config.outputs.images == 'true'
+    runs-on: [self-hosted, ci]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: PoweredByCheese76/platform/.github/actions/setup@main # nosemgrep: github-actions-mutable-action-tag -- this repo, on purpose: every app follows platform main (README)
+      - run: make smoke TAG="$GITHUB_SHA"
+      - if: always()
+        run: make clean TAG="$GITHUB_SHA"
+
+  image:
+    # The arm64 images for the Pis, tagged with the commit: built on PRs too,
+    # so a Dockerfile that breaks is caught before main; pushed only from main.
+    name: Pi images
+    needs: config
+    if: needs.config.outputs.images == 'true'
+    runs-on: [self-hosted, ci]
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: PoweredByCheese76/platform/.github/actions/setup@main # nosemgrep: github-actions-mutable-action-tag -- this repo, on purpose: every app follows platform main (README)
+      - if: github.ref != format('refs/heads/{0}', github.event.repository.default_branch)
+        run: make images TAG="$GITHUB_SHA"
+      # The sign-in lives in a throwaway Docker config for this job only.
+      - if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          DOCKER_HOST=$(docker context inspect --format '{{.Endpoints.docker.Host}}')
+          export DOCKER_HOST
+          export DOCKER_CONFIG="$RUNNER_TEMP/docker-$GITHUB_RUN_ID"
+          "$PLATFORM/bin/docker-config.sh" "$DOCKER_CONFIG"
+          trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          make push TAG="$GITHUB_SHA"
+      - if: always()
+        run: make clean TAG="$GITHUB_SHA"
+
+  # A green pull request from a branch of the same repo merges itself. A merge
+  # made with GITHUB_TOKEN starts no push workflow, so this starts the default
+  # branch's run (and its deploy) itself. A change to .github/workflows/ can't
+  # be merged with GITHUB_TOKEN: that one waits for a hand merge.
+  automerge:
+    needs: [verify, audit, secret-scan, sast, trivy, smoke, image]
+    if: >-
+      !cancelled() && !contains(needs.*.result, 'failure') &&
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, ci]
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      PR: ${{ github.event.pull_request.number }}
+      HEAD: ${{ github.event.pull_request.head.sha }}
+      BASE: ${{ github.event.repository.default_branch }}
+    steps:
+      - run: |
+          if gh pr diff "$PR" -R "$GITHUB_REPOSITORY" --name-only | grep -q '^\.github/workflows/'; then
+            echo "Changes a workflow: GITHUB_TOKEN may not merge it. Merge it by hand once green."
+            exit 0
+          fi
+          gh pr merge "$PR" -R "$GITHUB_REPOSITORY" --squash --delete-branch --match-head-commit "$HEAD"
+          gh workflow run ci.yml -R "$GITHUB_REPOSITORY" --ref "$BASE"
+
+  deploy:
+    # Production: the Pi cluster, from the Mac's runner over the home network,
+    # with the app's own manifests and script (`make deploy`). Off until the
+    # repository variable DEPLOY_ENABLED is "true", and never on a rescan.
+    name: Deploy to the Raspberry Pi cluster
+    needs: [config, verify, audit, secret-scan, sast, trivy, smoke, image]
+    if: >-
+      !cancelled() && !contains(needs.*.result, 'failure') &&
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+      github.event_name != 'pull_request' && !inputs.rescan &&
+      needs.config.outputs.deploy == 'true' && vars.DEPLOY_ENABLED == 'true'
+    runs-on: [self-hosted, ci]
+    environment: production
+    permissions:
+      contents: read
+      packages: read
+    env:
+      TAG: ${{ github.sha }}
+      GHCR_USER: ${{ github.actor }}
+      GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # The app's deploy script picks out the secrets it needs by name
+      # ("$PLATFORM/bin/secret NAME"); each value stays masked in the log.
+      DEPLOY_SECRETS: ${{ toJSON(secrets) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: PoweredByCheese76/platform/.github/actions/setup@main # nosemgrep: github-actions-mutable-action-tag -- this repo, on purpose: every app follows platform main (README)
+      # The deployer's kubeconfig lives only in the production environment, so
+      # pull-request jobs on the same runner never see it.
+      - name: Write the deployer's kubeconfig
+        env:
+          KUBE_CONFIG: ${{ secrets.KUBE_CONFIG }}
+        run: |
+          umask 077
+          printf '%s\n' "$KUBE_CONFIG" > "$RUNNER_TEMP/kubeconfig"
+          echo "KUBECONFIG=$RUNNER_TEMP/kubeconfig" >> "$GITHUB_ENV"
+      - name: Deploy and verify
+        run: make deploy TAG="$TAG"
+      - name: Remove the kubeconfig
+        if: always()
+        run: rm -f "$RUNNER_TEMP/kubeconfig"

@@ -1,0 +1,14 @@
+.DS_Store
+.ci/
+.claude
+
+# Credentials: never committed (gitleaks also scans CI). Tokens live in
+# ~/dev/platform/secrets/, outside this repo.
+.env
+.env.*
+!.env.example
+*-token.txt
+*-token.json
+*recovery-code*.txt
+*.pem
+*.key

@@ -1,0 +1,26 @@
+// Weekly update PRs from Renovate on the Mac (~/dev/renovate, Mondays). Here
+// they keep the pinned scanners every app uses (ci.mk) and actions current:
+// one merge updates every app's CI.
+{
+  $schema: 'https://docs.renovatebot.com/renovate-schema.json',
+  extends: ['config:recommended', ':disableDependencyDashboard'],
+  enabledManagers: ['github-actions', 'custom.regex'],
+  minimumReleaseAge: '7 days',
+  internalChecksFilter: 'strict',
+  prHourlyLimit: 0,
+  prConcurrentLimit: 0,
+  rebaseWhen: 'conflicted',
+  customManagers: [
+    {
+      description: 'The digest-pinned images in ci.mk and Makefile (NAME := image[:tag]@sha256:...).',
+      customType: 'regex',
+      managerFilePatterns: ['/^(ci\\.mk|Makefile)$/'],
+      matchStrings: [':=\\s*(?<depName>[a-z0-9./_-]+)(?::(?<currentValue>[A-Za-z0-9._-]+))?@(?<currentDigest>sha256:[a-f0-9]{64})'],
+      datasourceTemplate: 'docker',
+    },
+  ],
+  packageRules: [
+    { matchManagers: ['github-actions'], groupName: 'actions' },
+    { matchManagers: ['custom.regex'], groupName: 'scanners' },
+  ],
+}

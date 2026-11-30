@@ -1,0 +1,11 @@
+# The apps, in the order the weekly pass checks them (queue/weekly.sh). One
+# repository name per line, all in PoweredByCheese76. A new app goes here and
+# in ~/dev/renovate/config.js.
+homepage
+homefile
+cheddar
+chartbench
+sat_track
+cyclingvigilante
+habit-tracker
+gather

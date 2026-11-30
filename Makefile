@@ -1,0 +1,27 @@
+# The platform's own CI, through its own ci.mk (the same rules as every app):
+# `make ci`. Needs Docker and shellcheck.
+APP := platform
+# Always this checkout's ci.mk, so a change to it is tested by its own PR.
+PLATFORM := $(CURDIR)
+include $(PLATFORM)/ci.mk
+
+ACTIONLINT := rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+
+.PHONY: verify audit trivy actionlint shellcheck plists
+
+verify: actionlint shellcheck plists
+
+actionlint:
+	docker run --rm -v "$(CURDIR):/repo:ro" -w /repo $(ACTIONLINT) -color
+
+shellcheck:
+	shellcheck bin/* runner/*.sh queue/*.sh
+
+plists:
+	plutil -lint queue/*.plist
+
+# No package dependencies to audit; the pinned images are covered by trivy-fs.
+audit:
+	@echo "no dependencies"
+
+trivy: trivy-fs
