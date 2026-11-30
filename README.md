@@ -89,6 +89,7 @@ Every app runs these jobs, in this shape:
 | trivy | always | `make trivy` (dependencies via `trivy-fs`, each image via `trivy-image`) |
 | smoke | `IMAGES=true` | `make smoke` |
 | image | `IMAGES=true` | `make images`; on the default branch `make push` to GHCR |
+| live | weekly pass, `DEPLOY=true` | `make live` if the app has it: checks against production |
 | automerge | same-repo PR, all green | squash-merge, then start the default branch's run; never a PR that touches `.github/workflows/` |
 | deploy | default branch, not a PR, not a rescan, all green, `DEPLOY=true`, `DEPLOY_ENABLED=true` | `make deploy` in the `production` environment |
 
@@ -112,7 +113,8 @@ Each app has:
   are named `$(RUN)-<name>:$(TAG)` locally and `$(IMAGE_PREFIX)/<name>:$(TAG)`
   when pushed. `deploy` applies the app's `k8s/` with `KUBECONFIG`, waits for
   the rollout and checks the live site; it reads secrets with
-  `$(PLATFORM)/bin/secret NAME`.
+  `$(PLATFORM)/bin/secret NAME`. An optional `live` target checks production
+  (deploy runs it after the rollout, and the weekly pass runs it on its own).
 - Only production containers in `k8s/`: no CI, monitoring CronJobs or tools on the Pis.
 
 `make ci` (from ci.mk) runs every check the workflow runs.
