@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- The site listing sync (queue/site-sync.sh): every 5 minutes, so a change to an app's site.env reaches the homepage soon after it is pushed. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.garyvalley.site-sync</string>
+  <key>ProgramArguments</key>
+  <array><string>/Users/garyvalley/dev/platform/repo/queue/site-sync.sh</string></array>
+  <key>StartInterval</key><integer>300</integer>
+  <key>StandardOutPath</key><string>/Users/garyvalley/dev/platform/artifacts/site-sync.log</string>
+  <key>StandardErrorPath</key><string>/Users/garyvalley/dev/platform/artifacts/site-sync.log</string>
+</dict>
+</plist>

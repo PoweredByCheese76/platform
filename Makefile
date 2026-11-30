@@ -7,9 +7,9 @@ include $(PLATFORM)/ci.mk
 
 ACTIONLINT := rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
 
-.PHONY: verify audit trivy actionlint shellcheck plists
+.PHONY: verify audit trivy actionlint shellcheck plists test
 
-verify: actionlint shellcheck plists
+verify: actionlint shellcheck plists test
 
 actionlint:
 	docker run --rm -v "$(CURDIR):/repo:ro" -w /repo $(ACTIONLINT) -color
@@ -19,6 +19,10 @@ shellcheck:
 
 plists:
 	plutil -lint queue/*.plist
+
+# queue/site-sync.sh against a scratch homepage and a fake gh: no network.
+test:
+	bash queue/test-site-sync.sh
 
 # No package dependencies to audit; the pinned images are covered by trivy-fs.
 audit:
