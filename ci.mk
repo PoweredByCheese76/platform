@@ -54,8 +54,11 @@ endif
 secret-scan:
 	docker run --rm -v "$(CURDIR):/repo:ro" $(GITLEAKS) git --redact --no-banner /repo
 
+# The source, not what a build made: a local `make ci` builds before this runs,
+# and CI's sast job never has a build, so both scan the same files.
+SEMGREP_EXCLUDE ?= .output .nuxt .nitro .data dist build .ci
 sast:
-	docker run --rm -v "$(CURDIR):/src" -w /src $(SEMGREP) semgrep scan --config auto --error .
+	docker run --rm -v "$(CURDIR):/src" -w /src $(SEMGREP) semgrep scan --config auto --error $(addprefix --exclude ,$(SEMGREP_EXCLUDE)) .
 
 # Dependencies and config. The vulnerability database stays in a volume
 # between runs (the runner's cleanup keeps *-cache volumes).
