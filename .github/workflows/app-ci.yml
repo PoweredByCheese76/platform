@@ -131,6 +131,20 @@ jobs:
       - if: always()
         run: make clean TAG="$GITHUB_SHA"
 
+  # The weekly pass's checks against production (an app's optional `live`
+  # target, e.g. homepage's security headers at the edge); `make deploy` runs
+  # them after each deploy.
+  live:
+    name: Checks against production
+    needs: config
+    if: inputs.rescan && needs.config.outputs.deploy == 'true'
+    runs-on: [self-hosted, ci]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: PoweredByCheese76/platform/.github/actions/setup@main # nosemgrep: github-actions-mutable-action-tag -- this repo, on purpose: every app follows platform main (README)
+      - run: |
+          if make -n live >/dev/null 2>&1; then make live; else echo "No live target: nothing to check."; fi
+
   # A green pull request from a branch of the same repo merges itself. A merge
   # made with GITHUB_TOKEN starts no push workflow, so this starts the default
   # branch's run (and its deploy) itself. A change to .github/workflows/ can't
