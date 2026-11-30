@@ -1,3 +1,3 @@
-# The one Mac runner's custom label.
+# The Mac runners' custom labels (solo: runner mac only).
 self-hosted-runner:
-  labels: [ci]
+  labels: [ci, solo]

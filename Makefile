@@ -20,9 +20,11 @@ shellcheck:
 plists:
 	plutil -lint queue/*.plist
 
-# queue/site-sync.sh against a scratch homepage and a fake gh: no network.
+# queue/site-sync.sh against a scratch homepage and a fake gh, and the
+# runners' Docker cleanup against a fake docker: no network.
 test:
 	bash queue/test-site-sync.sh
+	bash runner/test-cleanup.sh
 
 # No package dependencies to audit; the pinned images are covered by trivy-fs.
 audit:

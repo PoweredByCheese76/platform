@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# The weekly pass: every app's CI on its default branch, one app at a time in
-# apps.txt order, after Monday's Renovate run has opened (and automerged) the
-# week's updates and security patches. It reruns every check on the latest
-# code with the latest advisories and deploys nothing (rescan=true). Runs from
-# the LaunchAgent com.garyvalley.ci-weekly; log in ~/dev/platform/artifacts/.
+# The weekly pass: every app's CI on its default branch, all started at once in
+# apps.txt order (the runners take them as they free up), after Monday's
+# Renovate run has opened (and automerged) the week's updates and security
+# patches. It reruns every check on the latest code with the latest advisories
+# and deploys nothing (rescan=true). Runs from the LaunchAgent
+# com.garyvalley.ci-weekly; log in ~/dev/platform/artifacts/.
 # A full pass starts with queue/site-sync.sh (the homepage's product listings).
 #
 #   queue/weekly.sh [APP ...]     # default: every app in apps.txt
@@ -26,6 +27,9 @@ failed=()
 if [ "$all" = true ] && ! "$here/queue/site-sync.sh" >> "$HOME/dev/platform/artifacts/site-sync.log" 2>&1; then
   echo "$(date '+%F %T') site-sync: FAILED (see site-sync.log)"; failed+=(site-sync)
 fi
+# Start every app's run first, then wait for each: the runners take them as
+# they free up, several at once (README, "The runner").
+apps=(); ids=()
 for app in "$@"; do
   repo=$org/$app
   if ! gh api "repos/$repo/contents/ci.env" --silent 2>/dev/null; then
@@ -46,6 +50,11 @@ for app in "$@"; do
   if [ -z "$id" ]; then
     echo "$(date '+%F %T') $app: FAILED (the run never started)"; failed+=("$app"); continue
   fi
+  apps+=("$app"); ids+=("$id")
+done
+i=0
+while [ $i -lt ${#ids[@]} ]; do
+  app=${apps[$i]} id=${ids[$i]} repo=$org/${apps[$i]}; i=$((i + 1))
   if gh run watch "$id" -R "$repo" --exit-status --interval 30 >/dev/null 2>&1; then
     echo "$(date '+%F %T') $app: passed  https://github.com/$repo/actions/runs/$id"
   else

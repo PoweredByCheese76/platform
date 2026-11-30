@@ -1,6 +1,6 @@
 # Platform
 
-The one CI pipeline, the one CI runner and the weekly check for every
+The one CI pipeline, the CI runners and the weekly check for every
 Powered by Cheese app. Each app (Homefile, Cheddar, Chartbench, Space Tasking,
 CyclingVigilante, Habit Tracker, Gather and the home page) is a sub-system: it
 keeps its own repository and its own build and deploy configuration, and runs
@@ -16,7 +16,7 @@ the same checks, by the same rules, on the same Mac.
  platform/.github/workflows/app-ci.yml   ── the rules: jobs, gates, automerge, deploy
           │ each job: make <target>          (app Makefile + platform ci.mk)
           ▼
- one org runner on the Mac  [self-hosted, ci]  ── one job at a time, wiped after each
+ org runners on the Mac  [self-hosted, ci]  ── one job each, several at once, each cleans only its own
           │ main only, `make deploy` with the app's k8s/ and KUBE_CONFIG
           ▼
  Raspberry Pi cluster  ── production containers only
@@ -37,6 +37,19 @@ owner, and an installed actions runner to copy binaries from.
    with its own Docker config and the cleanup hooks. Then allow public
    repositories in the runner group (Settings → Actions → Runner groups →
    Default), for CyclingVigilante.
+
+   More runners run more jobs at once (3 to start; each needs Docker Desktop
+   memory for a build, so raise it to 8 GB or more in Settings → Resources).
+   Runner N is `mac-N` in `~/dev/platform/runner-N`, with binaries copied
+   from the first:
+   ```sh
+   for n in 2 3; do
+     gh api -X POST orgs/PoweredByCheese76/actions/runners/registration-token -q .token |
+       ~/dev/platform/repo/runner/install.sh ~/dev/platform/runner $n
+   done
+   ```
+   Running it again for an installed runner (`… install.sh ~/dev/platform/runner N
+   < /dev/null`) restarts it with the current configuration.
 2. **Weekly pass.**
    ```sh
    cp ~/dev/platform/repo/queue/com.garyvalley.ci-weekly.plist ~/Library/LaunchAgents/
@@ -73,6 +86,8 @@ deletion; only organization owners can write here.
 - **Change a rule for every app:** edit `app-ci.yml` or `ci.mk` here and open a
   PR. Apps call `@main`, so the merge changes every app's next run. Try a risky
   change on one app first by pointing its stub at your branch.
+- **Run more (or fewer) jobs at once:** add a runner (Installation, step 1), or
+  stop one with `./svc.sh stop` in its folder.
 - **Run CI locally:** `make ci` in any app (with `~/dev/platform/repo` checked out).
 - **Change where an app shows on poweredbycheese.com** (its hobby, or live,
   beta or building): edit `site.env` in the app's repository and merge it. The
@@ -121,7 +136,11 @@ Each app has:
   and defines `verify`, `audit` and `trivy`, and with `IMAGES=true` also
   `images`, `smoke`, `push`, `clean` and (with `DEPLOY=true`) `deploy`. Images
   are named `$(RUN)-<name>:$(TAG)` locally and `$(IMAGE_PREFIX)/<name>:$(TAG)`
-  when pushed. `deploy` applies the app's `k8s/` with `KUBECONFIG`, waits for
+  when pushed. Containers and volumes a target makes are named `$(RUN)-<name>`
+  or carry `$(CI_LABEL)`, so the runner's cleanup finds them; in CI, compose
+  projects are already named `$(RUN)` (`COMPOSE_PROJECT_NAME`). Jobs of
+  different apps run at the same time, so no fixed `container_name:` and no
+  fixed host port: publish `127.0.0.1::<port>` and find it with `docker port`. `deploy` applies the app's `k8s/` with `KUBECONFIG`, waits for
   the rollout and checks the live site; it reads secrets with
   `$(PLATFORM)/bin/secret NAME`. An optional `live` target checks production
   (deploy runs it after the rollout, and the weekly pass runs it on its own).
@@ -131,20 +150,48 @@ Each app has:
 
 ### The runner
 
-One organization runner, `mac`, label `ci`, in `~/dev/platform/runner`: it
-replaces the seven per-repository runners. It runs one job at a time, so jobs
-from every app wait in one queue. `runner/job-started.sh` notes Docker's
-containers and volumes; `runner/job-completed.sh` removes what the job added
-(keeping `*-cache` volumes), prunes networks, dangling images and old build
-cache, empties the job's checkout and resets the runner's Docker config to a
-placeholder, so a job's GHCR sign-in never outlives it.
+Organization runners `mac`, `mac-2`, `mac-3`, … (label `ci`), in
+`~/dev/platform/runner` and `~/dev/platform/runner-N`. Each runs one job at a
+time, so jobs from every app share one queue and run as many at once as there
+are runners: a run's checks run side by side, and two apps' runs no longer
+wait for each other. Each runner has its own checkout folder and Docker
+config; they share Docker Desktop's one engine.
+
+So a runner's cleanup must never touch another runner's job (the per-app
+runners were retired on 2026-11-30 because one runner's cleanup deleted the
+others' containers). `runner/cleanup.sh`, run by `job-started.sh` and
+`job-completed.sh`, removes only what it can prove is its own:
+
+- anything labelled `io.poweredbycheese.runner=<runner>`: ci.mk's
+  `$(CI_LABEL)` on every container it starts;
+- anything named after the job's `$(RUN)` (`<app>-<hash of the checkout
+  path>`): the app's own containers and volumes, and its compose project.
+
+It keeps `*-cache` volumes (trivy's database, one per runner, since two trivy
+runs can't share one), prunes only what no running job can be using (unused
+networks over a day old, dangling images, build cache over a week old). Then
+`job-completed.sh` empties the job's checkout and resets the runner's Docker
+config to a placeholder, so a job's GHCR sign-in never outlives it. Anything a
+job makes without the label or the name is left behind rather than risk
+another job's: that is a leak to fix in the app's Makefile, never a reason
+for a wider prune.
+
+A job that can't share the Mac, because it uses fixed container names or
+host ports (homefile's integration and ZAP jobs, CyclingVigilante's smoke
+test, sat_track's e2e), runs on `[self-hosted, ci, solo]`: only runner `mac`
+has the `solo` label, so those jobs take turns while the rest run alongside.
+Prefer fixing the job (`$(RUN)-` names, `127.0.0.1::<port>`) to adding `solo`.
+
+A production deploy still never runs twice at once for one app (the stub's
+`production` concurrency group).
 
 ### The weekly pass
 
 `queue/weekly.sh`, Mondays 06:47, after Renovate (05:17) has opened and
 automerged the week's updates and security patches. It first runs the site
-listing sync (below). Then, for each app in `apps.txt`, in order, it starts
-the app's CI on its default branch with `rescan=true` (every check, no deploy) and waits for it before the next. Apps
+listing sync (below). Then, for each app in `apps.txt`, it starts
+the app's CI on its default branch with `rescan=true` (every check, no
+deploy), starting every app's run at once, then waits for them all. Apps
 not yet on the shared CI are skipped. A failure shows a macOS notification and
 is logged in `~/dev/platform/artifacts/weekly.log`.
 

@@ -3,7 +3,7 @@
 # (templates/app-ci-stub.yml), so a rule changed here changes for every app at
 # once, with no per-app pull request.
 #
-# Every job runs on the organization's one Mac runner ([self-hosted, ci]) and
+# Every job runs on one of the organization's Mac runners ([self-hosted, ci]) and
 # calls a `make` target from the app's Makefile (contract: README.md), so
 # `make ci` in the app runs the same checks with no GitHub at all. What differs
 # between apps lives in the app's own folder: its Makefile targets, its k8s/
