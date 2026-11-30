@@ -14,8 +14,11 @@ set -euo pipefail
 src=${1:?usage: install.sh SOURCE_RUNNER_DIR < registration-token}
 here=$(cd "$(dirname "$0")" && pwd -P)
 dest=$(cd "$here/../.." && pwd -P)/runner
-IFS= read -r token
+# pbpaste gives no trailing newline, so read "fails" at EOF: keep what it read.
+IFS= read -r token || true
+token=$(printf '%s' "$token" | tr -d '[:space:]')
 [ -n "$token" ] || { echo "no registration token on stdin" >&2; exit 2; }
+echo "Setting up the runner in $dest"
 
 mkdir -p "$dest"
 if [ ! -x "$dest/config.sh" ]; then
