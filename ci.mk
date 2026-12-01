@@ -35,9 +35,28 @@ endif
 
 TAG ?= local
 # Container and image names unique to this checkout, so two checkouts, or two
-# apps, never share one.
+# apps, never share one. Each runner has its own checkout folder, so jobs
+# running at once on different runners never share a name either, and the
+# runner's cleanup (runner/cleanup.sh) removes what carries this job's $(RUN).
 RUN := $(APP)-$(shell printf '%s' "$(CURDIR)" | shasum | cut -c1-8)
 TMP := .ci
+
+# Which runner a container belongs to, so its cleanup removes only its own
+# (runner/install.sh sets CI_RUNNER; GitHub sets RUNNER_NAME). Put
+# $(CI_LABEL) on any `docker run` or `docker create` that isn't named $(RUN)-…
+CI_RUNNER ?= $(RUNNER_NAME)
+CI_LABEL := $(if $(CI_RUNNER),--label io.poweredbycheese.runner=$(CI_RUNNER))
+# One trivy database per runner: two trivy runs can't share a cache at once.
+TRIVY_CACHE := trivy$(if $(CI_RUNNER),-$(CI_RUNNER))-cache
+
+ifeq ($(CI),true)
+# A compose project per checkout, not per folder name: two runners checking
+# out the same app would otherwise share containers named <folder>-web-1.
+# Compose names must be lowercase.
+ifndef COMPOSE_PROJECT_NAME
+export COMPOSE_PROJECT_NAME := $(shell printf '%s' '$(RUN)' | tr '[:upper:]' '[:lower:]')
+endif
+endif
 # CI sets it from the repository (the setup action); GHCR names are lowercase.
 IMAGE_PREFIX ?= ghcr.io/poweredbycheese76/$(shell printf '%s' '$(APP)' | tr '[:upper:]' '[:lower:]')
 TRIVY_FS_FLAGS ?= --skip-dirs /src/node_modules --skip-dirs /src/.ci
@@ -52,24 +71,24 @@ endif
 
 # The whole history, so a secret committed and later removed still fails.
 secret-scan:
-	docker run --rm -v "$(CURDIR):/repo:ro" $(GITLEAKS) git --redact --no-banner /repo
+	docker run --rm $(CI_LABEL) -v "$(CURDIR):/repo:ro" $(GITLEAKS) git --redact --no-banner /repo
 
 # The source, not what a build made: a local `make ci` builds before this runs,
 # and CI's sast job never has a build, so both scan the same files.
 SEMGREP_EXCLUDE ?= .output .nuxt .nitro .data dist build .ci
 sast:
-	docker run --rm -v "$(CURDIR):/src" -w /src $(SEMGREP) semgrep scan --config auto --error $(addprefix --exclude ,$(SEMGREP_EXCLUDE)) .
+	docker run --rm $(CI_LABEL) -v "$(CURDIR):/src" -w /src $(SEMGREP) semgrep scan --config auto --error $(addprefix --exclude ,$(SEMGREP_EXCLUDE)) .
 
 # Dependencies and config. The vulnerability database stays in a volume
-# between runs (the runner's cleanup keeps *-cache volumes).
+# between runs (the runner's cleanup keeps *-cache volumes), one per runner.
 trivy-fs:
-	docker run --rm -v trivy-cache:/root/.cache -v "$(CURDIR):/src:ro" $(TRIVY) fs $(TRIVY_FS_FLAGS) --severity CRITICAL,HIGH --exit-code 1 /src
+	docker run --rm $(CI_LABEL) -v $(TRIVY_CACHE):/root/.cache -v "$(CURDIR):/src:ro" $(TRIVY) fs $(TRIVY_FS_FLAGS) --severity CRITICAL,HIGH --exit-code 1 /src
 
 # $(call trivy-image,IMAGE:TAG): one built image, saved to a file so trivy
 # needs no Docker socket.
 define trivy-image
 mkdir -p $(TMP)
 docker save -o $(TMP)/scan.tar $(1)
-docker run --rm -v trivy-cache:/root/.cache -v "$(CURDIR)/$(TMP):/in:ro" $(TRIVY) image --severity CRITICAL,HIGH --exit-code 1 --input /in/scan.tar; \
+docker run --rm $(CI_LABEL) -v $(TRIVY_CACHE):/root/.cache -v "$(CURDIR)/$(TMP):/in:ro" $(TRIVY) image --severity CRITICAL,HIGH --exit-code 1 --input /in/scan.tar; \
   status=$$?; rm -f $(TMP)/scan.tar; exit $$status
 endef
