@@ -133,8 +133,10 @@ Each app has:
   PLATFORM ?= $(HOME)/dev/platform/repo
   include $(PLATFORM)/ci.mk
   ```
-  and defines `verify`, `audit` and `trivy`, and with `IMAGES=true` also
-  `images`, `smoke`, `push`, `clean` and (with `DEPLOY=true`) `deploy`. Images
+  and defines `verify`, `audit` and `trivy`, with `IMAGES=true` also
+  `images`, `smoke`, `push` and `clean`, and with `DEPLOY=true` `deploy`. An
+  app that runs an upstream image (pinned by digest in its `k8s/`) and builds
+  none sets `IMAGES=false` and `DEPLOY=true`. Images
   are named `$(RUN)-<name>:$(TAG)` locally and `$(IMAGE_PREFIX)/<name>:$(TAG)`
   when pushed. Containers and volumes a target makes are named `$(RUN)-<name>`
   or carry `$(CI_LABEL)`, so the runner's cleanup finds them; in CI, compose
