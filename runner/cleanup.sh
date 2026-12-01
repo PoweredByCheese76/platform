@@ -13,8 +13,11 @@
 #      app Makefile's own RUN of that form (hp-<hash>, ch-<hash>, ...).
 #
 # Each runner runs one job at a time in its own checkout folder, so neither
-# rule can match another runner's job. Kept: *-cache volumes (trivy's
-# database), tagged images, build cache under a week old.
+# rule can match another runner's job. Old data goes too (below): old CI
+# images while no other runner is busy, dangling images, build cache unused
+# for 3 days.
+# Kept: *-cache volumes (trivy's database), every image or cache a job may be
+# using now, and everything of G's own (never matched by name).
 #
 #   runner/cleanup.sh [CHECKOUT]
 #
@@ -52,13 +55,43 @@ if [ -n "$ws" ] && [ -f "$ws/Makefile" ]; then
     docker ps -a --format '{{.Names}}' 2>/dev/null | mine | each docker rm -fv
     docker volume ls -q 2>/dev/null | mine | keep_caches | each docker volume rm -f
     docker network ls --format '{{.Name}}' 2>/dev/null | mine | each docker network rm
+    # The job's own images ($(RUN)-<name>:<tag>): the next job builds its own.
+    docker image ls --format '{{.Repository}}:{{.Tag}}' 2>/dev/null | mine | each docker rmi
   fi
+fi
+
+# Old CI images from any runner: per-checkout names (<prefix>-<8 hex>-<name>)
+# and GHCR names (ghcr.io/poweredbycheese76/..., the retired
+# ghcr.io/garyvalley/...), used by no container and last tagged (or, where
+# Docker keeps no tag time, created) over 6 hours ago. Only while no other
+# runner has a job running (job-started.sh marks a runner busy in
+# $CI_STATE_DIR; a mark over 6 hours old is a crashed job's): a cached
+# rebuild can give a job's new image an old creation time, so an age alone
+# can't prove that another job isn't using it. Nothing else on the Mac
+# matches these names.
+state=${CI_STATE_DIR:-$HOME/dev/platform/artifacts/runners}
+others=$(find "$state" -name '*.busy' ! -name "${runner:-.}.busy" -mmin -360 2>/dev/null | head -n 1)
+if [ -z "$others" ]; then
+  list=$(mktemp "${TMPDIR:-/tmp}/ci-cleanup.XXXXXX")
+  used=$(docker ps -a --format '{{.Image}}' 2>/dev/null)
+  docker image ls --format '{{.Repository}}:{{.Tag}}' 2>/dev/null |
+    grep -E '^([A-Za-z0-9_.]+-[0-9a-f]{8}-[^:]+|ghcr\.io/(poweredbycheese76|garyvalley)/[^:]+):[^<]' |
+    while IFS= read -r img; do
+      printf '%s\n' "$used" | grep -qxF "$img" || printf '%s\n' "$img"
+    done > "$list"
+  if [ -s "$list" ]; then
+    # shellcheck disable=SC2046 # one image name per line, no spaces
+    docker image inspect $(cat "$list") 2>/dev/null |
+      python3 -I "$(dirname "$0")/old-images.py" $(( $(date +%s) - 21600 )) "$list" |
+      sort -u | each docker rmi
+  fi
+  rm -f "$list"
 fi
 
 # Shared leftovers that no running job can be using: unused networks made over
 # a day ago (a fresh one may be about to get its containers), dangling images,
-# old build cache. BuildKit never prunes cache a build is using.
+# build cache unused for 3 days. BuildKit never prunes cache a build is using.
 docker network prune -f --filter until=24h >/dev/null 2>&1
 docker image prune -f >/dev/null 2>&1
-docker builder prune -f --filter until=168h >/dev/null 2>&1
+docker builder prune -f --filter until=72h >/dev/null 2>&1
 exit 0

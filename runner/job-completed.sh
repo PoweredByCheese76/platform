@@ -2,18 +2,20 @@
 # Runs after every job on each of the organization's Mac runners
 # (ACTIONS_RUNNER_HOOK_JOB_COMPLETED in the runner's .env), however the job
 # ended, so each job starts from nothing: it removes the containers, volumes
-# and networks this runner's job made (cleanup.sh: only this runner's, since
-# other runners' jobs run alongside on the same Docker), the job's checkout,
-# and any sign-in the job left in this runner's Docker config. Caches survive:
-# *-cache volumes (trivy's database), build cache under a week old, tagged
-# images.
+# networks and images this runner's job made (cleanup.sh: only this runner's,
+# since other runners' jobs run alongside on the same Docker), old CI images
+# and build cache, the job's checkout, and any sign-in the job left in this
+# runner's Docker config. *-cache volumes (trivy's database) survive.
 # The runner starts hooks with `bash -e -o pipefail`: cleanup must never fail a
 # job, so a step that finds nothing to remove is not an error.
 set +e -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd -P)
 ws=${GITHUB_WORKSPACE:-}
 
-# Docker first: it reads the app's Makefile from the checkout.
+# Not busy any more (job-started.sh), then Docker, before the checkout goes:
+# cleanup.sh reads the app's Makefile from it.
+runner=${CI_RUNNER:-${RUNNER_NAME:-}}
+[ -n "$runner" ] && rm -f "${CI_STATE_DIR:-$HOME/dev/platform/artifacts/runners}/$runner.busy"
 "$here/cleanup.sh" "$ws"
 
 # The job's checkout, only if it is where this runner keeps checkouts

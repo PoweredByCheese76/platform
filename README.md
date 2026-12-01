@@ -167,9 +167,15 @@ others' containers). `runner/cleanup.sh`, run by `job-started.sh` and
 - anything named after the job's `$(RUN)` (`<app>-<hash of the checkout
   path>`): the app's own containers and volumes, and its compose project.
 
-It keeps `*-cache` volumes (trivy's database, one per runner, since two trivy
-runs can't share one), prunes only what no running job can be using (unused
-networks over a day old, dangling images, build cache over a week old). Then
+It also removes the job's own images (`$(RUN)-<name>`), and old data that no
+running job can be using: unused networks over a day old, dangling images,
+build cache unused for 3 days, and, only while no other runner has a job
+running, CI images (per-checkout `<prefix>-<hash>-` names and
+`ghcr.io/poweredbycheese76/…`) that no container uses and that were last
+tagged over 6 hours ago. `job-started.sh` marks a runner busy in
+`~/dev/platform/artifacts/runners/` and `job-completed.sh` clears it. It keeps
+`*-cache` volumes (trivy's database, one per runner, since two trivy runs
+can't share one) and never matches the Mac's own images or containers. Then
 `job-completed.sh` empties the job's checkout and resets the runner's Docker
 config to a placeholder, so a job's GHCR sign-in never outlives it. Anything a
 job makes without the label or the name is left behind rather than risk

@@ -19,6 +19,19 @@ $run-smoke -
 ${run}_web_1 -
 $other-smoke -
 G-dev-postgres -
+cv-run - ghcr.io/poweredbycheese76/cyclingvigilante/app:inuse
+EOF
+# Images: "name:tag last-tagged".
+now=$(date -u +%Y-%m-%dT%H:%M:%SZ); old=2020-01-01T00:00:00.123456789Z
+cat > "$T/images" <<EOF
+$run-site:abc $now
+$other-site:abc $now
+hp-0badcafe-site:abc $old
+ghcr.io/garyvalley/homefile/nuxt:x $old
+ghcr.io/poweredbycheese76/cyclingvigilante/app:inuse $old
+ghcr.io/poweredbycheese76/chartbench/app:new $now
+G-dev-thing:latest $old
+postgres:16 $old
 EOF
 cat > "$T/volumes" <<EOF
 v-anon-mac2 mac-2
@@ -41,11 +54,20 @@ cat > "$T/bin/docker" <<'DOCKER'
 # Lists from $T/<kind>; `rm` removes a line; everything else is logged.
 T=$FAKE_DOCKER
 echo "docker $*" >> "$T/log"
-kind=; case "$1" in ps|rm) kind=containers ;; volume) kind=volumes; shift ;; network) kind=networks; shift ;; esac
+kind=; case "$1" in ps|rm) kind=containers ;; volume) kind=volumes; shift ;; network) kind=networks; shift ;; image) kind=images; shift ;; rmi) kind=images ;; esac
+case "$kind $1" in
+  "containers ps") case "$*" in *'{{.Image}}'*) while read -r _ _ img; do [ -n "$img" ] && echo "$img"; done < "$T/containers"; exit 0 ;; esac ;;
+  "images inspect")
+    shift; printf '['; sep=
+    for a in "$@"; do t=$(grep "^$a " "$T/images" | cut -d' ' -f2) || continue
+      printf '%s{"RepoTags":["%s"],"Created":"%s","Metadata":{"LastTagTime":"%s"}}' "$sep" "$a" "$t" "$t"; sep=,; done
+    printf ']\n'; exit 0 ;;
+  "images rmi") grep -q "^$2 " "$T/images" || exit 1; grep -v "^$2 " "$T/images" > "$T/tmp"; mv "$T/tmp" "$T/images"; exit 0 ;;
+esac
 case "$1" in
   ps|ls)
     want=; for a in "$@"; do case "$a" in label=io.poweredbycheese.runner=*) want=${a#label=io.poweredbycheese.runner=} ;; esac; done
-    while read -r name label; do
+    while read -r name label _; do
       if [ -z "$want" ] || [ "$label" = "$want" ]; then echo "$name"; fi
     done < "$T/$kind" ;;
   rm)
@@ -56,27 +78,44 @@ case "$1" in
 esac
 DOCKER
 chmod +x "$T/bin/docker"
-export PATH=$T/bin:$PATH FAKE_DOCKER=$T
+export PATH=$T/bin:$PATH FAKE_DOCKER=$T CI_STATE_DIR=$T/state
+mkdir -p "$T/state"
 fail() { echo "FAIL: $*"; exit 1; }
 gone() { grep -q "^$2 " "$T/$1" && fail "$1 $2 was not removed"; true; }
 kept() { grep -q "^$2 " "$T/$1" || fail "$1 $2 was removed"; }
 
 echo "1. Without a checkout (job-started): only what is labelled mac-2"
+touch "$T/state/mac.busy"
 CI_RUNNER=mac-2 bash "$cleanup"
+rm "$T/state/mac.busy"
 gone containers c-semgrep-mac2; gone volumes v-anon-mac2; gone networks n-mac2
 kept containers "$run-smoke"; kept containers c-semgrep-mac; kept volumes trivy-mac-2-cache
+
+echo "1a. Another runner busy: no old CI image is touched"
+touch "$T/state/mac.busy" "$T/state/mac-2.busy"
+CI_RUNNER=mac-2 bash "$cleanup"
+kept images hp-0badcafe-site:abc; kept images ghcr.io/garyvalley/homefile/nuxt:x
+rm "$T/state/mac.busy"
+CI_RUNNER=mac-2 bash "$cleanup"
+
+echo "1b. All others idle: old CI images of any runner go; recent, in-use and the Mac's own stay"
+gone images hp-0badcafe-site:abc; gone images ghcr.io/garyvalley/homefile/nuxt:x
+kept images "$other-site:abc"; kept images ghcr.io/poweredbycheese76/chartbench/app:new
+kept images ghcr.io/poweredbycheese76/cyclingvigilante/app:inuse; kept images G-dev-thing:latest; kept images postgres:16
+kept images "$run-site:abc"
 
 echo "2. With the checkout (job-completed): also what is named after its \$(RUN)"
 CI_RUNNER=mac-2 bash "$cleanup" "$ws"
 gone containers "$run-smoke"; gone containers "${run}_web_1"; gone volumes "${run}_pbdata"; gone networks "${run}_default"
 kept volumes "$run-node-cache"
+gone images "$run-site:abc"; kept images "$other-site:abc"
 
 echo "3. Nothing of another runner's job or of the Mac's own"
 kept containers c-semgrep-mac; kept containers "$other-smoke"; kept containers G-dev-postgres
 kept volumes "$other-data"; kept volumes trivy-cache; kept volumes G-dev-data; kept volumes trivy-mac-2-cache
 kept networks "$other-net"; kept networks bridge
 grep -q 'network prune -f --filter until=24h' "$T/log" || fail "unused networks not pruned by age"
-grep -E 'network prune -f$|container prune|volume prune' "$T/log" && fail "pruned something shared"
+grep -E 'network prune -f$|container prune|volume prune|image prune -a|image prune .*--all' "$T/log" && fail "pruned something shared"
 
 echo "4. An app's own Makefile RUN (hp-<hash>) counts too"
 mkdir -p "$T/ws/homepage/homepage"
