@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- The weekly CI pass (queue/weekly.sh): Mondays 06:47, after Renovate (05:17). -->
+<!-- The weekly CI pass (queue/weekly.sh): Fridays 11:00, at the end of the week Renovate's Monday 05:17 run started. -->
 <plist version="1.0">
 <dict>
   <key>Label</key><string>com.garyvalley.ci-weekly</string>
   <key>ProgramArguments</key>
   <array><string>/Users/garyvalley/dev/platform/repo/queue/weekly.sh</string></array>
   <key>StartCalendarInterval</key>
-  <dict><key>Weekday</key><integer>1</integer><key>Hour</key><integer>6</integer><key>Minute</key><integer>47</integer></dict>
+  <dict><key>Weekday</key><integer>5</integer><key>Hour</key><integer>11</integer><key>Minute</key><integer>0</integer></dict>
   <key>StandardOutPath</key><string>/Users/garyvalley/dev/platform/artifacts/weekly.log</string>
   <key>StandardErrorPath</key><string>/Users/garyvalley/dev/platform/artifacts/weekly.log</string>
 </dict>

@@ -37,7 +37,7 @@ owner, and an installed actions runner to copy binaries from.
    with its own Docker config and the cleanup hooks. Then allow public
    repositories in the runner group (Settings → Actions → Runner groups →
    Default), for CyclingVigilante.
-2. **Weekly pass.**
+2. **Weekly pass** (Fridays 11:00).
    ```sh
    cp ~/dev/platform/repo/queue/com.garyvalley.ci-weekly.plist ~/Library/LaunchAgents/
    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.garyvalley.ci-weekly.plist
@@ -141,8 +141,9 @@ placeholder, so a job's GHCR sign-in never outlives it.
 
 ### The weekly pass
 
-`queue/weekly.sh`, Mondays 06:47, after Renovate (05:17) has opened and
-automerged the week's updates and security patches. It first runs the site
+`queue/weekly.sh`, Fridays 11:00 (Mac local time). Renovate still runs
+Mondays 05:17, so the pass checks the week's merged updates and security
+patches at the end of the week. It first runs the site
 listing sync (below). Then, for each app in `apps.txt`, in order, it starts
 the app's CI on its default branch with `rescan=true` (every check, no deploy) and waits for it before the next. Apps
 not yet on the shared CI are skipped. A failure shows a macOS notification and
