@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # The weekly pass: every app's CI on its default branch, all started at once in
-# apps.txt order (the runners take them as they free up), after Monday's
-# Renovate run has opened (and automerged) the week's updates and security
-# patches. It reruns every check on the latest code with the latest advisories
-# and deploys nothing (rescan=true). Runs from the LaunchAgent
-# com.garyvalley.ci-weekly; log in ~/dev/platform/artifacts/.
+# apps.txt order (the runners take them as they free up), Fridays 11:00: the
+# end of the week Renovate's Monday run started, so it covers the week's merged
+# updates and security patches. It reruns every check on the latest code with
+# the latest advisories and deploys nothing (rescan=true). Runs from the
+# LaunchAgent com.garyvalley.ci-weekly; log in ~/dev/platform/artifacts/.
 # A full pass starts with queue/site-sync.sh (the homepage's product listings).
 #
 #   queue/weekly.sh [APP ...]     # default: every app in apps.txt
