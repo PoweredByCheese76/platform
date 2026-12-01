@@ -70,8 +70,12 @@ ci: verify audit secret-scan sast trivy
 endif
 
 # The whole history, so a secret committed and later removed still fails.
+# In a worktree, .git is a file naming the main clone's git directory by its
+# absolute path; mounting that directory at the same path lets gitleaks read
+# the history (without it, gitleaks scans 0 commits and passes).
+GIT_COMMON := $(shell git rev-parse --path-format=absolute --git-common-dir)
 secret-scan:
-	docker run --rm $(CI_LABEL) -v "$(CURDIR):/repo:ro" $(GITLEAKS) git --redact --no-banner /repo
+	docker run --rm $(CI_LABEL) -v "$(CURDIR):/repo:ro" -v "$(GIT_COMMON):$(GIT_COMMON):ro" $(GITLEAKS) git --redact --no-banner /repo
 
 # The source, not what a build made: a local `make ci` builds before this runs,
 # and CI's sast job never has a build, so both scan the same files.
