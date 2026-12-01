@@ -9,3 +9,4 @@ sat_track
 cyclingvigilante
 habit-tracker
 gather
+rind
