@@ -7,10 +7,11 @@
 # The runner starts hooks with `bash -e -o pipefail`: cleanup must never fail a
 # job, so a step that finds nothing to remove is not an error.
 set +e -uo pipefail
-"$(dirname "$0")/cleanup.sh" "${GITHUB_WORKSPACE:-}"
 # This runner is busy until job-completed.sh: no other runner's cleanup
-# removes old CI images meanwhile (cleanup.sh).
+# removes old CI images meanwhile (cleanup.sh). Marked first, so another
+# runner finishing a job while this one cleans up already sees it.
 state=${CI_STATE_DIR:-$HOME/dev/platform/artifacts/runners}
 runner=${CI_RUNNER:-${RUNNER_NAME:-}}
 [ -n "$runner" ] && mkdir -p "$state" && touch "$state/$runner.busy"
+"$(dirname "$0")/cleanup.sh" "${GITHUB_WORKSPACE:-}"
 exit 0
