@@ -100,18 +100,14 @@ deletion; only organization owners can write here.
 
 ### The rules (`app-ci.yml`)
 
-Every app runs these jobs, in this shape:
+Every app runs these jobs, in this shape (five runner slots a run, plus automerge or deploy: the small scans share one job and the image steps another, since waiting for a runner costs more than the scans themselves):
 
 | Job | Runs | Target |
 | --- | --- | --- |
 | config | always | reads `ci.env` |
 | verify | always | `make verify` (lint, typecheck, tests, build) |
-| audit | always | `make audit` |
-| secret-scan | always | `make secret-scan` (gitleaks, whole history; ci.mk) |
-| sast | always | `make sast` (Semgrep; ci.mk) |
-| trivy | always | `make trivy` (dependencies via `trivy-fs`, each image via `trivy-image`) |
-| smoke | `IMAGES=true` | `make smoke` |
-| image | `IMAGES=true` | `make images`; on the default branch `make push` to GHCR |
+| checks | always | `make audit`, `make secret-scan` (gitleaks, whole history; ci.mk), `make sast` (Semgrep; ci.mk): one job, each step runs even if an earlier one failed |
+| image | always | `IMAGES=true`: `make images`, `make smoke`, then on the default branch `make push` to GHCR. Every app: `make trivy` (dependencies via `trivy-fs`, each image via `trivy-image`) |
 | live | weekly pass, `DEPLOY=true` | `make live` if the app has it: checks against production |
 | automerge | same-repo PR, all green | squash-merge, then start the default branch's run; never a PR that touches `.github/workflows/` |
 | deploy | default branch, not a PR, not a rescan, all green, `DEPLOY=true`, `DEPLOY_ENABLED=true` | `make deploy` in the `production` environment |
