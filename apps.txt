@@ -12,3 +12,4 @@ gather
 rind
 cheese-id
 woodworking
+admin
