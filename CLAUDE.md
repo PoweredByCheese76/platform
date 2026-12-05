@@ -17,7 +17,7 @@ GitHub Actions reusable workflow (`.github/workflows/app-ci.yml`) + composite ac
 - New app: copy `templates/app-ci-stub.yml` to `.github/workflows/ci.yml`, `templates/ci.env` and `templates/site.env`, add `app: <repo>` to its homepage product page, include `ci.mk` in its Makefile, list it in `apps.txt` and `~/dev/renovate/config.js`.
 
 ## Gotchas
-- The runners, the weekly pass and site-sync live on the Mac mini, not the Air you edit on: check and restart them over SSH on the mini (its `~/dev/platform/repo` is kept on `main` by repo-sync; the runner hooks run from it).
+- The runners, the weekly pass and site-sync live on the Mac mini, which is also where code is edited since 2026-12-05. Never switch `~/dev/platform/repo` (or `~/dev/homepage/repo`) off `main`: the runner hooks and site-sync run from them and repo-sync keeps them current. Make changes in a worktree.
 - The mini's runners need, besides Docker Desktop: Homebrew `node@24` (keg-only, on the runner's `.path`), pnpm, kubectl, shellcheck, actionlint, `python@3.13` (its `libexec/bin` ahead of brew's newer python3), `gettext` (envsubst), `age`, `zstd` (actions/cache restores `.tzst`), and `~/.local/bin/trivy-bin/trivy` (the cached copy restores to the wrong folder; copy it from a working Mac).
 - On a new Mac: Docker Desktop's "Use containerd for pulling and storing images" must be off (concurrent pulls fail with "failed commit on ref"), "Allow the default Docker socket" on, and macOS Settings → Privacy & Security → Local Network must allow the runner, or deploys fail with "no route to host" to the cluster API.
 - `gh` over SSH to the mini fails (its keychain is locked to SSH sessions); LaunchAgents there can use it. Test with `launchctl submit` on the mini, not plain ssh.
