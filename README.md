@@ -2,7 +2,7 @@
 
 The one CI pipeline, the CI runners and the weekly check for every
 Powered by Cheese app. Each app (Homefile, Cheddar, Chartbench, Space Tasking,
-CyclingVigilante, Habit Tracker, Gather and the home page) is a sub-system: it
+CyclingVigilante, Habit Tracker, Gather, Woodworking and the home page) is a sub-system: it
 keeps its own repository and its own build and deploy configuration, and runs
 the same checks, by the same rules, on the same Mac (a Mac mini kept on at home).
 
