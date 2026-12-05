@@ -4,7 +4,7 @@ The one CI pipeline, the CI runners and the weekly check for every
 Powered by Cheese app. Each app (Homefile, Cheddar, Chartbench, Space Tasking,
 CyclingVigilante, Habit Tracker, Gather and the home page) is a sub-system: it
 keeps its own repository and its own build and deploy configuration, and runs
-the same checks, by the same rules, on the same Mac.
+the same checks, by the same rules, on the same Mac (a Mac mini kept on at home).
 
 ```
  push / PR / weekly pass
@@ -16,7 +16,7 @@ the same checks, by the same rules, on the same Mac.
  platform/.github/workflows/app-ci.yml   ── the rules: jobs, gates, automerge, deploy
           │ each job: make <target>          (app Makefile + platform ci.mk)
           ▼
- org runners on the Mac  [self-hosted, ci]  ── one job each, several at once, each cleans only its own
+ org runners on the Mac mini  [self-hosted, ci]  ── one job each, several at once, each cleans only its own
           │ main only, `make deploy` with the app's k8s/ and KUBE_CONFIG
           ▼
  Raspberry Pi cluster  ── production containers only
@@ -24,8 +24,22 @@ the same checks, by the same rules, on the same Mac.
 
 ## Installation and deployment
 
-Needs: the Mac, Docker Desktop, shellcheck, `gh` signed in as an organization
-owner, and an installed actions runner to copy binaries from.
+Needs: the Mac mini (never asleep: `pmset sleep 0`, restart after a power cut),
+Docker Desktop, `gh` signed in as an organization owner, and an installed
+actions runner to copy binaries from. The apps' jobs also call, on the Mac
+itself: Homebrew `node@24`, pnpm, kubectl, shellcheck, actionlint,
+`python@3.13`, `gettext`, `age` and `zstd`. Run `install.sh` with `node@24`'s
+and `python@3.13`'s `libexec/bin` on `PATH`: the runner keeps the `PATH` it was
+configured with.
+
+On a new Mac, before the first job:
+- Docker Desktop → Settings: General, "Use containerd for pulling and storing
+  images" off (with it, jobs pulling one image at once fail); Advanced, "Allow
+  the default Docker socket to be used" on; Resources, 8 GB or more.
+- macOS Settings → Privacy & Security → Local Network: allow the runner, or
+  `make deploy` can't reach the cluster ("no route to host").
+- Copy `~/.local/bin/trivy-bin` from a Mac that has it: Trivy's cached binary
+  restores to the wrong folder on a Mac that never installed it.
 
 1. **Runner.** Get a registration token (one hour, one use) from
    <https://github.com/organizations/PoweredByCheese76/settings/actions/runners/new>
@@ -74,7 +88,7 @@ None live in this repository; it is public. Where each comes from:
 | `KUBE_CONFIG` | each app's `production` environment secret | `make deploy` |
 | App deploy secrets (`CLOUDFLARE_TUNNEL_TOKEN`, …) | each app's `production` environment | the app's deploy script, via `bin/secret` |
 | Renovate token | `~/dev/renovate/secrets/renovate-token.txt` | update PRs |
-| `gh` sign-in | the Mac's keychain | the weekly pass and the site listing sync |
+| `gh` sign-in | the Mac mini's keychain | the weekly pass and the site listing sync |
 
 Every app passes its secrets to `app-ci.yml@main` (`secrets: inherit`), so
 whoever can change this repository's `main` can reach every app's secrets.
