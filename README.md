@@ -28,9 +28,9 @@ Needs: the Mac mini (never asleep: `pmset sleep 0`, restart after a power cut),
 Docker Desktop, `gh` signed in as an organization owner, and an installed
 actions runner to copy binaries from. The apps' jobs also call, on the Mac
 itself: Homebrew `node@24`, pnpm, kubectl, shellcheck, actionlint,
-`python@3.13`, `gettext`, `age` and `zstd`. Run `install.sh` with `node@24`'s
-and `python@3.13`'s `libexec/bin` on `PATH`: the runner keeps the `PATH` it was
-configured with.
+`python@3.13`, `gettext`, `age` and `zstd`. Run `install.sh` with
+`/opt/homebrew/opt/node@24/bin` and `/opt/homebrew/opt/python@3.13/libexec/bin`
+first on `PATH`: the runner keeps the `PATH` it was configured with.
 
 On a new Mac, before the first job:
 - Docker Desktop → Settings: General, "Use containerd for pulling and storing
