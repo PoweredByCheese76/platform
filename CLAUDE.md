@@ -4,7 +4,7 @@ The shared CI, runner and weekly queue for every PoweredByCheese76 app. Design a
 ~/dev/CLAUDE.md applies too.
 
 ## Stack
-GitHub Actions reusable workflow (`.github/workflows/app-ci.yml`) + composite action (`.github/actions/setup`) · `ci.mk` included by every app's Makefile · org runners on the Mac (`mac` in `~/dev/platform/runner`, `mac-N` in `~/dev/platform/runner-N`, label `ci`), one job each, several at once · LaunchAgents `com.garyvalley.ci-weekly` (weekly pass) and `com.garyvalley.site-sync` (homepage listings from each app's `site.env`, every 5 min).
+GitHub Actions reusable workflow (`.github/workflows/app-ci.yml`) + composite action (`.github/actions/setup`) · `ci.mk` included by every app's Makefile · org runners on the Mac mini (`mac` in `~/dev/platform/runner`, `mac-N` in `~/dev/platform/runner-N`, label `ci`), one job each, several at once · LaunchAgents `com.garyvalley.ci-weekly` (weekly pass) and `com.garyvalley.site-sync` (homepage listings from each app's `site.env`, every 5 min).
 
 ## Commands
 - `make ci` (actionlint, shellcheck, plist lint, the site-sync and runner-cleanup tests, gitleaks, Semgrep, Trivy).
@@ -17,6 +17,10 @@ GitHub Actions reusable workflow (`.github/workflows/app-ci.yml`) + composite ac
 - New app: copy `templates/app-ci-stub.yml` to `.github/workflows/ci.yml`, `templates/ci.env` and `templates/site.env`, add `app: <repo>` to its homepage product page, include `ci.mk` in its Makefile, list it in `apps.txt` and `~/dev/renovate/config.js`.
 
 ## Gotchas
+- The runners, the weekly pass and site-sync live on the Mac mini, not the Air you edit on: check and restart them over SSH on the mini (its `~/dev/platform/repo` is kept on `main` by repo-sync; the runner hooks run from it).
+- The mini's runners need, besides Docker Desktop: Homebrew `node@24` (keg-only, on the runner's `.path`), pnpm, kubectl, shellcheck, actionlint, `python@3.13` (its `libexec/bin` ahead of brew's newer python3), `gettext` (envsubst), `age`, `zstd` (actions/cache restores `.tzst`), and `~/.local/bin/trivy-bin/trivy` (the cached copy restores to the wrong folder; copy it from a working Mac).
+- On a new Mac: Docker Desktop's "Use containerd for pulling and storing images" must be off (concurrent pulls fail with "failed commit on ref"), "Allow the default Docker socket" on, and macOS Settings → Privacy & Security → Local Network must allow the runner, or deploys fail with "no route to host" to the cluster API.
+- `gh` over SSH to the mini fails (its keychain is locked to SSH sessions); LaunchAgents there can use it. Test with `launchctl submit` on the mini, not plain ssh.
 - Jobs run in parallel on several runners that share one Docker Desktop. A runner's cleanup (`runner/cleanup.sh`) removes only what is labelled with its name (`$(CI_LABEL)`) or named after the job's `$(RUN)`; never add a global prune or "before/after" diff (it deletes the other runners' containers mid-job). Keep `*-cache` volumes (trivy's database, one per runner).
 - In an app's Makefile: name containers and volumes `$(RUN)-…` or add `$(CI_LABEL)`; never a fixed `container_name:` or fixed host port (two runs of one app can be running at once): publish `127.0.0.1::PORT` and read it with `docker port`. A job that can't avoid them runs on `[self-hosted, ci, solo]` (only runner `mac` has `solo`).
 - GHCR paths must be lowercase: use `IMAGE_PREFIX` (setup action / ci.mk), never `ghcr.io/$GITHUB_REPOSITORY`.

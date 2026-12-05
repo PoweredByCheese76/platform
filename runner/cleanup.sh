@@ -77,7 +77,7 @@ if [ -z "$others" ]; then
   docker image ls --format '{{.Repository}}:{{.Tag}}' 2>/dev/null |
     grep -E '^([A-Za-z0-9_.]+-[0-9a-f]{8}-[^:]+|ghcr\.io/(poweredbycheese76|garyvalley)/[^:]+):[^<]' |
     while IFS= read -r img; do
-      printf '%s\n' "$used" | grep -qxF "$img" || printf '%s\n' "$img"
+      grep -qxF "$img" <<<"$used" || printf '%s\n' "$img"
     done > "$list"
   if [ -s "$list" ]; then
     # shellcheck disable=SC2046 # one image name per line, no spaces

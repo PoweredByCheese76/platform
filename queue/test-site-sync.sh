@@ -39,7 +39,7 @@ grep -q "pr create" "$HOME/gh.log" && fail "opened a PR"
 
 echo "2. Status change: branch pushed and PR opened"
 printf 'HOBBY=coding\nSTATUS=live\n' > "$T/envs/habit-tracker"
-bash "$sync" >/dev/null; show content/coding/habit-tracker.md | grep -qx 'status: live' || fail "status not set"
+bash "$sync" >/dev/null; grep -qx 'status: live' <<<"$(show content/coding/habit-tracker.md)" || fail "status not set"
 grep -q "pr create" "$HOME/gh.log" || fail "no PR"
 [ "$(git -C "$T/origin.git" diff --name-only main site-sync)" = content/coding/habit-tracker.md ] || fail "touched more than the page"
 
@@ -49,7 +49,7 @@ before=$(git -C "$T/origin.git" rev-parse site-sync); bash "$sync" >/dev/null
 
 echo "4. Hobby move on the open PR: added on top and commented"
 printf 'HOBBY=cycling\nSTATUS=building\n' > "$T/envs/chartbench"
-bash "$sync" >/dev/null; show content/cycling/chartbench.md | grep -qx 'status: building' || fail "not moved/set"
+bash "$sync" >/dev/null; grep -qx 'status: building' <<<"$(show content/cycling/chartbench.md)" || fail "not moved/set"
 show content/coding/chartbench.md >/dev/null && fail "old page left"
 [ "$(git -C "$T/origin.git" rev-parse site-sync~1)" = "$before" ] || fail "did not build on the open PR"
 grep -q "pr comment 7" "$HOME/gh.log" || fail "no comment"
@@ -59,7 +59,7 @@ printf 'HOBBY=knitting\nSTATUS=live\n' > "$T/envs/cheddar"; printf 'HOBBY=coding
 if bash "$sync" > "$T/out" 2>&1; then fail "exit 0 on bad values"; fi
 grep -q "cheddar: FAILED" "$T/out" || fail "cheddar failure not logged"
 grep -q "homefile: FAILED" "$T/out" || fail "homefile failure not logged"
-show content/coding/cheddar.md | grep -qx 'status: live' || fail "a bad site.env changed its page"
-show content/blog/post.md | grep -q 'status' && fail "touched a blog post"
-show content/coding/habit-tracker.md | grep -qx 'status: body text' || fail "lost the body's status line"
+grep -qx 'status: live' <<<"$(show content/coding/cheddar.md)" || fail "a bad site.env changed its page"
+grep -q 'status' <<<"$(show content/blog/post.md)" && fail "touched a blog post"
+grep -qx 'status: body text' <<<"$(show content/coding/habit-tracker.md)" || fail "lost the body's status line"
 echo "site-sync: all passed"
