@@ -87,6 +87,7 @@ None live in this repository; it is public. Where each comes from:
 | Runner registration token | pasted once into `install.sh`, never stored | registering the runner |
 | `KUBE_CONFIG` | each app's `production` environment secret | `make deploy` |
 | App deploy secrets (`CLOUDFLARE_TUNNEL_TOKEN`, …) | each app's `production` environment | the app's deploy script, via `bin/secret` |
+| `GHCR_PULL_TOKEN` | each app's repository secret (a classic token of garyvalley's with only `read:packages`; GitHub Free gives private repositories no organization secrets) | the `ghcr` image-pull Secret the deploy writes; without it, the job's `GITHUB_TOKEN`, which dies with the job |
 | Renovate token | `~/dev/renovate/secrets/renovate-token.txt` | update PRs |
 | `gh` sign-in | the Mac mini's keychain | the weekly pass and the site listing sync |
 
