@@ -174,8 +174,11 @@ jobs:
       packages: read
     env:
       TAG: ${{ github.sha }}
-      GHCR_USER: ${{ github.actor }}
-      GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # Image pulls: GHCR_PULL_TOKEN, a read:packages token that outlives the
+      # job, so a pod moved to a Pi without its image can still pull it. Without
+      # it, the job's GITHUB_TOKEN, which GitHub revokes when the job ends.
+      GHCR_USER: ${{ secrets.GHCR_PULL_TOKEN != '' && 'garyvalley' || github.actor }}
+      GHCR_TOKEN: ${{ secrets.GHCR_PULL_TOKEN || secrets.GITHUB_TOKEN }}
       # The app's deploy script picks out the secrets it needs by name
       # ("$PLATFORM/bin/secret NAME"); each value stays masked in the log.
       DEPLOY_SECRETS: ${{ toJSON(secrets) }}
