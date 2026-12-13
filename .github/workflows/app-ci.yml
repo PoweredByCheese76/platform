@@ -7,7 +7,7 @@
 # calls a `make` target from the app's Makefile (contract: README.md), so
 # `make ci` in the app runs the same checks with no GitHub at all. What differs
 # between apps lives in the app's own folder: its Makefile targets, its k8s/
-# manifests, and ci.env (IMAGES, DEPLOY).
+# manifests, and ci.env (IMAGES, DEPLOY, INTEGRATION, DOCS).
 name: App CI
 
 on:
@@ -25,12 +25,20 @@ jobs:
   config:
     name: Read ci.env
     runs-on: [self-hosted, ci]
+    permissions:
+      contents: read
+      actions: read
     outputs:
       images: ${{ steps.read.outputs.images }}
       deploy: ${{ steps.read.outputs.deploy }}
+      integration: ${{ steps.read.outputs.integration }}
+      integration-runner: ${{ steps.read.outputs.integration-runner }}
       release: ${{ steps.read.outputs.release }}
+      code: ${{ steps.changes.outputs.code }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { fetch-depth: 2 } # the PR's merge commit and its base
+      - uses: PoweredByCheese76/platform/.github/actions/setup@main # nosemgrep: github-actions-mutable-action-tag -- this repo, on purpose: every app follows platform main (README)
       - id: read
         run: |
           [ -f ci.env ] || { echo "::error::ci.env is missing (see PoweredByCheese76/platform README)"; exit 1; }
@@ -38,15 +46,41 @@ jobs:
           deploy=$(sed -n 's/^DEPLOY=//p' ci.env)
           case "$images$deploy" in truetrue|truefalse|falsetrue|falsefalse) ;; *)
             echo "::error::ci.env needs IMAGES and DEPLOY set to true or false (DEPLOY=true with IMAGES=false deploys an upstream image the app pins in k8s/)"; exit 1 ;; esac
-          echo "images=$images" >> "$GITHUB_OUTPUT"
-          echo "deploy=$deploy" >> "$GITHUB_OUTPUT"
+          # INTEGRATION: false (or unset), true, or solo (only runner `mac`,
+          # for a job that can't avoid fixed ports or container names).
+          integration=$(sed -n 's/^INTEGRATION=//p' ci.env)
+          case "${integration:-false}" in
+            false) integration=false runner='["self-hosted","ci"]' ;;
+            true) runner='["self-hosted","ci"]' ;;
+            solo) integration=true runner='["self-hosted","ci","solo"]' ;;
+            *) echo "::error::ci.env INTEGRATION must be true, solo or false"; exit 1 ;;
+          esac
           # Optional: RELEASE=true tags each new VERSION on the default branch.
           release=$(sed -n 's/^RELEASE=//p' ci.env)
           case "${release:-false}" in true|false) ;; *) echo "::error::ci.env's RELEASE must be true or false"; exit 1 ;; esac
           if [ "$release" = true ] && ! grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+' VERSION 2>/dev/null; then
             echo "::error::RELEASE=true needs a VERSION file holding one version, like 1.17.4"; exit 1
           fi
-          echo "release=${release:-false}" >> "$GITHUB_OUTPUT"
+          {
+            echo "images=$images"
+            echo "deploy=$deploy"
+            echo "integration=$integration"
+            echo "integration-runner=$runner"
+            echo "release=${release:-false}"
+          } >> "$GITHUB_OUTPUT"
+      - id: changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          SHA: ${{ github.sha }}
+          REF: ${{ github.ref }}
+          REPO: ${{ github.repository }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          RESCAN: ${{ inputs.rescan }}
+        # setup@main gives main's bin/: a run testing an app-ci.yml branch
+        # whose script isn't on main yet checks everything.
+        run: |
+          if [ -x "$PLATFORM/bin/ci-changes.sh" ]; then "$PLATFORM/bin/ci-changes.sh"; else echo "code=true" >> "$GITHUB_OUTPUT"; fi
 
   verify:
     name: Lint, typecheck, tests and build
@@ -86,6 +120,8 @@ jobs:
   image:
     name: Pi images, smoke test and CVE scan
     needs: config
+    # Documentation only: nothing to build or scan (bin/ci-changes.sh).
+    if: needs.config.outputs.code == 'true'
     runs-on: [self-hosted, ci]
     permissions:
       contents: read
@@ -121,6 +157,23 @@ jobs:
       - if: always() && env.IMAGES == 'true'
         run: make clean TAG="$GITHUB_SHA"
 
+  # Tests against the whole app running in containers (an app's
+  # `make integration`, e.g. a browser against the built stack), when ci.env
+  # says INTEGRATION=true, or =solo for a job that must run alone (README).
+  integration:
+    name: Integration tests
+    needs: config
+    if: needs.config.outputs.integration == 'true' && needs.config.outputs.code == 'true'
+    runs-on: ${{ fromJSON(needs.config.outputs.integration-runner) }}
+    env:
+      IMAGES: ${{ needs.config.outputs.images }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: PoweredByCheese76/platform/.github/actions/setup@main # nosemgrep: github-actions-mutable-action-tag -- this repo, on purpose: every app follows platform main (README)
+      - run: make integration TAG="$GITHUB_SHA"
+      - if: always() && env.IMAGES == 'true'
+        run: make clean TAG="$GITHUB_SHA"
+
   # The weekly pass's checks against production (an app's optional `live`
   # target, e.g. homepage's security headers at the edge); `make deploy` runs
   # them after each deploy.
@@ -140,7 +193,7 @@ jobs:
   # branch's run (and its deploy) itself. A change to .github/workflows/ can't
   # be merged with GITHUB_TOKEN: that one waits for a hand merge.
   automerge:
-    needs: [verify, checks, image]
+    needs: [verify, checks, image, integration]
     if: >-
       !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') &&
       github.event_name == 'pull_request' &&
@@ -176,7 +229,7 @@ jobs:
     # releases by changing VERSION; nobody pushes tags by hand. Apps pin exact
     # tags, and Renovate opens the bump in each.
     name: Tag the release
-    needs: [config, verify, checks]
+    needs: [config, verify, checks, integration]
     if: >-
       !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') &&
       github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
@@ -202,12 +255,13 @@ jobs:
     # with the app's own manifests and script (`make deploy`). Off until the
     # repository variable DEPLOY_ENABLED is "true", and never on a rescan.
     name: Deploy to the Raspberry Pi cluster
-    needs: [config, verify, checks, image]
+    needs: [config, verify, checks, image, integration]
     if: >-
       !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') &&
       github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
       github.event_name != 'pull_request' && !inputs.rescan &&
-      needs.config.outputs.deploy == 'true' && vars.DEPLOY_ENABLED == 'true'
+      needs.config.outputs.deploy == 'true' && needs.config.outputs.code == 'true' &&
+      vars.DEPLOY_ENABLED == 'true'
     runs-on: [self-hosted, ci]
     environment: production
     permissions:
@@ -223,6 +277,9 @@ jobs:
       # The app's deploy script picks out the secrets it needs by name
       # ("$PLATFORM/bin/secret NAME"); each value stays masked in the log.
       DEPLOY_SECRETS: ${{ toJSON(secrets) }}
+      # The app's repository and production-environment variables, likewise
+      # (bin/deploy-env hands both to a script as plain environment variables).
+      DEPLOY_VARS: ${{ toJSON(vars) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: PoweredByCheese76/platform/.github/actions/setup@main # nosemgrep: github-actions-mutable-action-tag -- this repo, on purpose: every app follows platform main (README)
