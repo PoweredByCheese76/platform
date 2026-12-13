@@ -18,7 +18,7 @@ import { createPrivateKey, sign } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { promisify } from 'node:util'
+import { parseEnv, promisify } from 'node:util'
 
 const HOUR = 3_600_000
 // Two misses in a row: a restart or one lost request isn't an outage.
@@ -191,11 +191,10 @@ export function checkIn(key, now) {
 }
 
 async function send(config, { subject, text }) {
-  const keys = readFileSync(path(config.mailjet), 'utf8')
-  const key = name => keys.match(new RegExp(`^${name}=(.*)$`, 'm'))?.[1].trim()
+  const keys = parseEnv(readFileSync(path(config.mailjet), 'utf8'))
   const res = await fetch('https://api.mailjet.com/v3.1/send', {
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'authorization': `Basic ${Buffer.from(`${key('API_KEY')}:${key('SECRET_KEY')}`).toString('base64')}` },
+    headers: { 'content-type': 'application/json', 'authorization': `Basic ${Buffer.from(`${keys.API_KEY}:${keys.SECRET_KEY}`).toString('base64')}` },
     body: JSON.stringify({ Messages: [{ From: config.from, To: [{ Email: config.to }], Subject: subject, TextPart: text }] }),
     signal: AbortSignal.timeout(15_000),
   })
