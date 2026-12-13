@@ -27,6 +27,7 @@ test:
 	bash queue/test-site-sync.sh
 	bash runner/test-cleanup.sh
 	bash bin/test-check-secrets.sh
+	bash bin/test-ci-changes.sh
 
 # No package dependencies to audit; the pinned images are covered by trivy-fs.
 audit:

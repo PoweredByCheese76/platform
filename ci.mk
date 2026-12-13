@@ -8,8 +8,9 @@
 # workflow runs; on the Mac it's the local checkout. It gives every app the
 # same `ci` target, the same pinned scanners and the same secret-scan, sast and
 # dependency-CVE rules. The app adds verify, audit, trivy (calling trivy-fs and
-# $(call trivy-image,...)), and with IMAGES=true images, smoke, push, clean
-# and deploy (README.md, "App contract"). Plain GNU Make 3.81 (macOS's own).
+# $(call trivy-image,...)), with IMAGES=true images, smoke, push, clean
+# and deploy, and with INTEGRATION=true or solo integration (README.md,
+# "App contract"). Plain GNU Make 3.81 (macOS's own).
 
 SEMGREP  := semgrep/semgrep@sha256:67319956da3dcb58baf5b322899c15458e3963e7018a86aeeb5cd224e69cb77a
 TRIVY    := aquasec/trivy:0.76.1@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c
@@ -63,10 +64,12 @@ TRIVY_FS_FLAGS ?= --skip-dirs /src/node_modules --skip-dirs /src/.ci
 
 .PHONY: ci secret-scan sast trivy-fs
 
-ifeq ($(IMAGES),true)
-ci: verify audit secret-scan sast trivy smoke
-else
 ci: verify audit secret-scan sast trivy
+ifeq ($(IMAGES),true)
+ci: smoke
+endif
+ifneq ($(filter true solo,$(INTEGRATION)),)
+ci: integration
 endif
 
 # The whole history, so a secret committed and later removed still fails.

@@ -119,13 +119,22 @@ Every app runs these jobs, in this shape (five runner slots a run, plus automerg
 
 | Job | Runs | Target |
 | --- | --- | --- |
-| config | always | reads `ci.env` |
+| config | always | reads `ci.env`; `bin/ci-changes.sh` decides whether code changed (below) |
 | verify | always | `make verify` (lint, typecheck, tests, build) |
 | checks | always | `make audit`, `make secret-scan` (gitleaks, whole history; ci.mk), `make sast` (Semgrep; ci.mk): one job, each step runs even if an earlier one failed |
-| image | always | `IMAGES=true`: `make images`, `make smoke`, then on the default branch `make push` to GHCR. Every app: `make trivy` (dependencies via `trivy-fs`, each image via `trivy-image`) |
+| image | code changed | `IMAGES=true`: `make images`, `make smoke`, then on the default branch `make push` to GHCR. Every app: `make trivy` (dependencies via `trivy-fs`, each image via `trivy-image`) |
+| integration | code changed, `INTEGRATION=true` or `solo` | `make integration`: tests against the whole app in containers (browser suites, API tests against the real backend, ZAP). `solo` runs it on runner `mac` only |
 | live | weekly pass, `DEPLOY=true` | `make live` if the app has it: checks against production |
 | automerge | same-repo PR, all green | squash-merge, then start the default branch's run; never a PR that touches `.github/workflows/` |
-| deploy | default branch, not a PR, not a rescan, all green, `DEPLOY=true`, `DEPLOY_ENABLED=true` | `bin/check-secrets` (each credential tried against its service; a refused one stops the deploy), then `make deploy` in the `production` environment |
+| deploy | default branch, not a PR, not a rescan, all green, code changed, `DEPLOY=true`, `DEPLOY_ENABLED=true` | `bin/check-secrets` (each credential tried against its service; a refused one stops the deploy), then `make deploy` in the `production` environment |
+
+**Documentation-only changes** skip the image, integration and deploy jobs
+(verify and the checks still run). `bin/ci-changes.sh` compares a pull request
+with its base, and a run of the default branch with the commit last deployed
+to production (so a docs change never hides an earlier code change that wasn't
+deployed). Documentation is `ci.env`'s `DOCS`, an extended regex on the path,
+by default Markdown at the root and `docs/`; the homepage, whose content is
+Markdown, keeps the default. A weekly rescan always checks everything.
 
 Pull requests from forks never run (the stub's `if:`), so a public repository
 never runs a stranger's code on the Mac.
@@ -135,7 +144,8 @@ never runs a stranger's code on the Mac.
 Each app has:
 
 - `.github/workflows/ci.yml`: a copy of `templates/app-ci-stub.yml`, unchanged.
-- `ci.env`: `IMAGES` and `DEPLOY` (`templates/ci.env`).
+- `ci.env`: `IMAGES` and `DEPLOY`, and optionally `INTEGRATION` and `DOCS`
+  (`templates/ci.env`).
 - `site.env`: `HOBBY` and `STATUS`, where it shows on the site (`templates/site.env`;
   Site listings below).
 - A Makefile that starts with
@@ -145,7 +155,8 @@ Each app has:
   include $(PLATFORM)/ci.mk
   ```
   and defines `verify`, `audit` and `trivy`, with `IMAGES=true` also
-  `images`, `smoke`, `push` and `clean`, and with `DEPLOY=true` `deploy`. An
+  `images`, `smoke`, `push` and `clean`, with `DEPLOY=true` `deploy`, and
+  with `INTEGRATION=true` or `solo` `integration`. An
   app that runs an upstream image (pinned by digest in its `k8s/`) and builds
   none sets `IMAGES=false` and `DEPLOY=true`. Images
   are named `$(RUN)-<name>:$(TAG)` locally and `$(IMAGE_PREFIX)/<name>:$(TAG)`
@@ -196,9 +207,9 @@ another job's: that is a leak to fix in the app's Makefile, never a reason
 for a wider prune.
 
 A job that can't share the Mac, because it uses fixed container names or
-host ports (homefile's integration and ZAP jobs, CyclingVigilante's smoke
-test, sat_track's e2e), runs on `[self-hosted, ci, solo]`: only runner `mac`
-has the `solo` label, so those jobs take turns while the rest run alongside.
+host ports, runs on `[self-hosted, ci, solo]` (`INTEGRATION=solo` in the
+app's `ci.env`): only runner `mac` has the `solo` label, so those jobs take
+turns while the rest run alongside.
 Prefer fixing the job (`$(RUN)-` names, `127.0.0.1::<port>`) to adding `solo`.
 
 A production deploy still never runs twice at once for one app (the stub's
