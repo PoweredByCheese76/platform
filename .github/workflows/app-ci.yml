@@ -126,6 +126,7 @@ jobs:
     permissions:
       contents: read
       packages: write
+      pull-requests: write # the preview link's comment
     env:
       IMAGES: ${{ needs.config.outputs.images }}
     steps:
@@ -153,6 +154,16 @@ jobs:
           trap 'rm -rf "$DOCKER_CONFIG"' EXIT
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
           make push TAG="$GITHUB_SHA"
+      # The same images, kept running for the pull request at a link only the
+      # tailnet opens, if the app has a `preview` target (README, "Previews").
+      # Not a check: a preview that can't start warns, and the merge goes on.
+      - name: Preview link
+        if: env.IMAGES == 'true' && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR: ${{ github.event.pull_request.number }}
+          COMMIT: ${{ github.event.pull_request.head.sha }} # GITHUB_SHA is the merge being tested
+        run: TAG="$GITHUB_SHA" "$PLATFORM/bin/preview" up "${GITHUB_REPOSITORY#*/}" "$PR" || echo "::warning::No preview for this commit (this step's log says why)"
       # Only apps with images have a clean target (README, "App contract").
       - if: always() && env.IMAGES == 'true'
         run: make clean TAG="$GITHUB_SHA"

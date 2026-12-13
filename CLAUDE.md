@@ -10,6 +10,7 @@ GitHub Actions reusable workflow (`.github/workflows/app-ci.yml`) + composite ac
 - `make ci` (actionlint, shellcheck, plist lint, the site-sync and runner-cleanup tests, gitleaks, Semgrep, Trivy).
 - `queue/weekly.sh [app ...]` runs the weekly pass now; log in `~/dev/platform/artifacts/weekly.log`.
 - `queue/site-sync.sh` brings the homepage's product listings in step with each app's `site.env` now; log in `~/dev/platform/artifacts/site-sync.log`.
+- `bin/preview down APP PR` removes a pull request's preview by hand; `bin/preview sweep` drops those of closed PRs (LaunchAgent `com.garyvalley.preview-sweep`; log `~/dev/platform/artifacts/preview-sweep.log`).
 - Runners: `cd ~/dev/platform/runner && ./svc.sh status|stop|start` (and `runner-2`, `runner-3`, …). Add one: `runner/install.sh ~/dev/platform/runner N` (README).
 
 ## Workflow
@@ -23,6 +24,8 @@ GitHub Actions reusable workflow (`.github/workflows/app-ci.yml`) + composite ac
 - `gh` over SSH to the mini fails (its keychain is locked to SSH sessions); LaunchAgents there can use it. Test with `launchctl submit` on the mini, not plain ssh.
 - Jobs run in parallel on several runners that share one Docker Desktop. A runner's cleanup (`runner/cleanup.sh`) removes only what is labelled with its name (`$(CI_LABEL)`) or named after the job's `$(RUN)`; never add a global prune or "before/after" diff (it deletes the other runners' containers mid-job). Keep `*-cache` volumes (trivy's database, one per runner).
 - In an app's Makefile: name containers and volumes `$(RUN)-…` or add `$(CI_LABEL)`; never a fixed `container_name:` or fixed host port (two runs of one app can be running at once): publish `127.0.0.1::PORT` and read it with `docker port`. A job that can't avoid them runs on `[self-hosted, ci, solo]` (only runner `mac` has `solo`).
+- Give a preview's containers only `$(PREVIEW_RUN)` and `$(PREVIEW)-…` names, never `$(CI_LABEL)` or `$(RUN)-…`: the runner's cleanup would remove them when the job ends.
+- Add apps to the end of `apps.txt` only: a preview's port comes from its app's line there.
 - GHCR paths must be lowercase: use `IMAGE_PREFIX` (setup action / ci.mk), never `ghcr.io/$GITHUB_REPOSITORY`.
 - macOS runs `run:` steps with bash 3.2: no `${x,,}`, `mapfile` or associative arrays.
 - Deploy secrets reach `make deploy` as `DEPLOY_SECRETS` JSON; read one with `$PLATFORM/bin/secret NAME`.

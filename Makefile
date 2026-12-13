@@ -29,6 +29,7 @@ test:
 	bash bin/test-check-secrets.sh
 	bash bin/test-ci-changes.sh
 	bash bin/test-retry-pull.sh
+	bash bin/test-preview.sh
 
 # No package dependencies to audit; the pinned images are covered by trivy-fs.
 audit:
