@@ -52,12 +52,13 @@ On a new Mac, before the first job:
    repositories in the runner group (Settings → Actions → Runner groups →
    Default), for CyclingVigilante.
 
-   More runners run more jobs at once (3 to start; each needs Docker Desktop
-   memory for a build, so raise it to 8 GB or more in Settings → Resources).
-   Runner N is `mac-N` in `~/dev/platform/runner-N`, with binaries copied
-   from the first:
+   More runners run more jobs at once (4 since 2026-12-13: with 3, a week's
+   jobs waited 392 hours and ran for 62). Each needs Docker Desktop memory for
+   a build: 8 GB in Settings → Resources holds four.
+   Runner N is `mac-N` in `~/dev/platform/runner-N`, with binaries and `PATH`
+   copied from the first:
    ```sh
-   for n in 2 3; do
+   for n in 2 3 4; do
      gh api -X POST orgs/PoweredByCheese76/actions/runners/registration-token -q .token |
        ~/dev/platform/repo/runner/install.sh ~/dev/platform/runner $n
    done
@@ -74,14 +75,20 @@ On a new Mac, before the first job:
    cp ~/dev/platform/repo/queue/com.garyvalley.site-sync.plist ~/Library/LaunchAgents/
    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.garyvalley.site-sync.plist
    ```
-4. **The watcher** (every 5 minutes; The watcher below). Its settings,
+4. **Preview sweep** (every 5 minutes; Previews below). Needs the Tailscale app
+   signed in on the Mac, with MagicDNS and HTTPS certificates on for the tailnet.
+   ```sh
+   cp ~/dev/platform/repo/queue/com.garyvalley.preview-sweep.plist ~/Library/LaunchAgents/
+   launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.garyvalley.preview-sweep.plist
+   ```
+5. **The watcher** (every 5 minutes; The watcher below). Its settings,
    `~/dev/platform/secrets/watch.json`, and its check-in key are on the Mac
    mini only.
    ```sh
    cp ~/dev/platform/repo/watch/com.garyvalley.watch.plist ~/Library/LaunchAgents/
    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.garyvalley.watch.plist
    ```
-5. **Each app** (App contract below), then retire that app's old per-repo runner.
+6. **Each app** (App contract below), then retire that app's old per-repo runner.
 
 Nothing here deploys: the platform builds no images (`ci.env`).
 
@@ -118,8 +125,8 @@ deletion; only organization owners can write here.
   beta or building): edit `site.env` in the app's repository and merge it. The
   homepage pull request follows within 5 minutes (`queue/site-sync.sh` to run it now).
 - **Run the weekly pass now:** `queue/weekly.sh` (or `queue/weekly.sh cheddar`).
-- **Add an app:** follow the contract below, then add it to `apps.txt` and to
-  `~/dev/renovate/config.js`.
+- **Add an app:** `bin/new-app <name> "<Title>"`, then the rest of NEW-APP.md
+  (the whole checklist, with why each step exists).
 
 ## System design and architecture
 
@@ -129,14 +136,23 @@ Every app runs these jobs, in this shape (five runner slots a run, plus automerg
 
 | Job | Runs | Target |
 | --- | --- | --- |
-| config | always | reads `ci.env` |
+| config | always | reads `ci.env`; `bin/ci-changes.sh` decides whether code changed (below) |
 | verify | always | `make verify` (lint, typecheck, tests, build) |
 | checks | always | `make audit`, `make secret-scan` (gitleaks, whole history; ci.mk), `make sast` (Semgrep; ci.mk): one job, each step runs even if an earlier one failed |
-| image | always | `IMAGES=true`: `make images`, `make smoke`, then on the default branch `make push` to GHCR. Every app: `make trivy` (dependencies via `trivy-fs`, each image via `trivy-image`) |
+| image | code changed | `IMAGES=true`: `make images`, `make smoke`, then on the default branch `make push` to GHCR. Every app: `make trivy` (dependencies via `trivy-fs`, each image via `trivy-image`) |
+| integration | code changed, `INTEGRATION=true` or `solo` | `make integration`: tests against the whole app in containers (browser suites, API tests against the real backend, ZAP). `solo` runs it on runner `mac` only |
 | live | weekly pass, `DEPLOY=true` | `make live` if the app has it: checks against production |
 | automerge | same-repo PR, all green | squash-merge, then start the default branch's run; never a PR that touches `.github/workflows/` |
 | release | default branch, not a PR, not a rescan, all green, `RELEASE=true` in ci.env | tags `v<VERSION>` (the `VERSION` file) at that commit if the tag is new; a library such as Rind releases by a PR that changes `VERSION` |
-| deploy | default branch, not a PR, not a rescan, all green, `DEPLOY=true`, `DEPLOY_ENABLED=true` | `bin/check-secrets` (each credential tried against its service; a refused one stops the deploy), `make deploy` in the `production` environment, then `live/signed-in` |
+| deploy | default branch, not a PR, not a rescan, all green, code changed, `DEPLOY=true`, `DEPLOY_ENABLED=true` | `bin/check-secrets` (each credential tried against its service; a refused one stops the deploy), `make deploy` in the `production` environment, then `live/signed-in` |
+
+**Documentation-only changes** skip the image, integration and deploy jobs
+(verify and the checks still run). `bin/ci-changes.sh` compares a pull request
+with its base, and a run of the default branch with the commit last deployed
+to production (so a docs change never hides an earlier code change that wasn't
+deployed). Documentation is `ci.env`'s `DOCS`, an extended regex on the path,
+by default Markdown at the root and `docs/`; the homepage, whose content is
+Markdown, keeps the default. A weekly rescan always checks everything.
 
 Pull requests from forks never run (the stub's `if:`), so a public repository
 never runs a stranger's code on the Mac.
@@ -146,7 +162,8 @@ never runs a stranger's code on the Mac.
 Each app has:
 
 - `.github/workflows/ci.yml`: a copy of `templates/app-ci-stub.yml`, unchanged.
-- `ci.env`: `IMAGES` and `DEPLOY` (`templates/ci.env`).
+- `ci.env`: `IMAGES` and `DEPLOY`, and optionally `INTEGRATION` and `DOCS`
+  (`templates/ci.env`).
 - `site.env`: `HOBBY` and `STATUS`, where it shows on the site (`templates/site.env`;
   Site listings below).
 - A Makefile that starts with
@@ -156,7 +173,8 @@ Each app has:
   include $(PLATFORM)/ci.mk
   ```
   and defines `verify`, `audit` and `trivy`, with `IMAGES=true` also
-  `images`, `smoke`, `push` and `clean`, and with `DEPLOY=true` `deploy`. An
+  `images`, `smoke`, `push` and `clean`, with `DEPLOY=true` `deploy`, and
+  with `INTEGRATION=true` or `solo` `integration`. An
   app that runs an upstream image (pinned by digest in its `k8s/`) and builds
   none sets `IMAGES=false` and `DEPLOY=true`. Images
   are named `$(RUN)-<name>:$(TAG)` locally and `$(IMAGE_PREFIX)/<name>:$(TAG)`
@@ -169,8 +187,11 @@ Each app has:
   different apps run at the same time, so no fixed `container_name:` and no
   fixed host port: publish `127.0.0.1::<port>` and find it with `docker port`. `deploy` applies the app's `k8s/` with `KUBECONFIG`, waits for
   the rollout and checks the live site; it reads secrets with
-  `$(PLATFORM)/bin/secret NAME`. An optional `live` target checks production
+  `$(PLATFORM)/bin/secret NAME`, or runs a script under
+  `$(PLATFORM)/bin/deploy-env`, which sets every secret and repository or
+  production-environment variable as an environment variable of its name. An optional `live` target checks production
   (deploy runs it after the rollout, and the weekly pass runs it on its own).
+- Optional: a `preview` target, and its pull requests get a preview link (Previews below).
 - Only production containers in `k8s/`: no CI, monitoring CronJobs or tools on the Pis.
 
 `make ci` (from ci.mk) runs every check the workflow runs.
@@ -210,13 +231,51 @@ another job's: that is a leak to fix in the app's Makefile, never a reason
 for a wider prune.
 
 A job that can't share the Mac, because it uses fixed container names or
-host ports (homefile's integration and ZAP jobs, CyclingVigilante's smoke
-test, sat_track's e2e), runs on `[self-hosted, ci, solo]`: only runner `mac`
-has the `solo` label, so those jobs take turns while the rest run alongside.
+host ports, runs on `[self-hosted, ci, solo]` (`INTEGRATION=solo` in the
+app's `ci.env`): only runner `mac` has the `solo` label, so those jobs take
+turns while the rest run alongside.
 Prefer fixing the job (`$(RUN)-` names, `127.0.0.1::<port>`) to adding `solo`.
 
 A production deploy still never runs twice at once for one app (the stub's
 `production` concurrency group).
+
+### Previews
+
+A pull request's `image` job ends by keeping the images it just built running
+on the Mac mini (`bin/preview up`), at `https://<the Mac's tailnet name>:<port>/`,
+and comments the link on the pull request. `tailscale serve` holds the
+certificate and answers only devices on the owner's tailnet; behind it the
+containers publish on the Mac's loopback alone. Each push starts the preview
+afresh, and `bin/preview sweep` (LaunchAgent `com.garyvalley.preview-sweep`, log
+`~/dev/platform/artifacts/preview-sweep.log`) removes it, its images and its
+address within 5 minutes of the pull request closing. (Automerge's merges start
+no workflow, so a `closed` trigger would miss them.)
+
+A green pull request merges itself, and its preview goes with it: open it as a
+**draft** to look before it ships, then mark it ready.
+
+The app's Makefile says how to run it, in a `preview` target that retags the
+images it needs (`docker tag $(RUN)-web:$(TAG) $(PREVIEW)-web:$(TAG)`, since the job
+removes its own) and starts each container with `$(PREVIEW_RUN) --name
+$(PREVIEW)-<name>`. That puts it on the preview's own network, labelled, read-only,
+with no capabilities and 512 MB. One container publishes
+`127.0.0.1:$(PREVIEW_PORT):<port>`; an app with a second origin publishes that on
+`$(PREVIEW_PORT_2)`. The app's address is `https://$(PREVIEW_HOST):$(PREVIEW_PORT)`.
+
+- **Data is throwaway**: tmpfs or a volume labelled like the containers, never a
+  production secret, address or backup. The pull-request job has no
+  production secrets to pass.
+- **Sign-in**: Cheese ID accepts only the apps' real addresses, so it is off. An
+  app with the tests' stand-in sign-in passes `TEST_SIGN_IN_TOKEN=$(PREVIEW_TOKEN)`
+  and, instead of publishing a port itself, runs `$(PLATFORM)/bin/preview front
+  <container>:<port>`: a proxy whose `/__preview/sign-in` link signs the
+  visitor in as the test account.
+- **Limits**: 6 at once (`PREVIEW_MAX`); a new one replaces the one started
+  longest ago. A pull request keeps its port for life: 30000 + 1000 for each
+  app before it in `apps.txt` + its number, so only add to the end of that file.
+- A preview that can't start is a warning on the run, never a failed check.
+
+`bin/preview down APP PR` removes one by hand.
 
 ### The weekly pass
 

@@ -30,6 +30,8 @@ test:
 	bash bin/test-check-secrets.sh
 	bash bin/test-secrets.sh
 	bash bin/test-retry-pull.sh
+	bash bin/test-ci-changes.sh
+	bash bin/test-preview.sh
 	node --test watch/watch.test.mjs
 	cd live && npm ci --silent --no-audit --no-fund && node --test
 

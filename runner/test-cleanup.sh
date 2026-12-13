@@ -19,6 +19,7 @@ $run-smoke -
 ${run}_web_1 -
 $other-smoke -
 G-dev-postgres -
+preview-homefile-17-nuxt - preview-homefile-17-nuxt:abc
 cv-run - ghcr.io/poweredbycheese76/cyclingvigilante/app:inuse
 EOF
 # Images: "name:tag last-tagged".
@@ -31,6 +32,7 @@ ghcr.io/garyvalley/homefile/nuxt:x $old
 ghcr.io/poweredbycheese76/cyclingvigilante/app:inuse $old
 ghcr.io/poweredbycheese76/chartbench/app:new $now
 G-dev-thing:latest $old
+preview-homefile-17-nuxt:abc $old
 postgres:16 $old
 EOF
 cat > "$T/volumes" <<EOF
@@ -44,6 +46,7 @@ G-dev-data -
 EOF
 cat > "$T/networks" <<EOF
 ${run}_default -
+preview-homefile-17 -
 n-mac2 mac-2
 $other-net -
 bridge -
@@ -116,6 +119,9 @@ kept volumes "$other-data"; kept volumes trivy-cache; kept volumes G-dev-data; k
 kept networks "$other-net"; kept networks bridge
 grep -q 'network prune -f --filter until=24h' "$T/log" || fail "unused networks not pruned by age"
 grep -E 'network prune -f$|container prune|volume prune|image prune -a|image prune .*--all' "$T/log" && fail "pruned something shared"
+
+echo "3a. A pull request's preview (bin/preview) outlives the job that made it"
+kept containers preview-homefile-17-nuxt; kept images preview-homefile-17-nuxt:abc; kept networks preview-homefile-17
 
 echo "4. An app's own Makefile RUN (hp-<hash>) counts too"
 mkdir -p "$T/ws/homepage/homepage"

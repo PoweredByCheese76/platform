@@ -1,6 +1,7 @@
 # The apps, in the order the weekly pass checks them (queue/weekly.sh). One
 # repository name per line, all in PoweredByCheese76. A new app goes here and
-# in ~/dev/renovate/config.js.
+# in ~/dev/renovate/config.js, always at the end: a preview's port comes from
+# its app's place here (bin/preview).
 homepage
 homefile
 cheddar

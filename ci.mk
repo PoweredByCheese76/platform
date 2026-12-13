@@ -8,8 +8,9 @@
 # workflow runs; on the Mac it's the local checkout. It gives every app the
 # same `ci` target, the same pinned scanners and the same secret-scan, sast and
 # dependency-CVE rules. The app adds verify, audit, trivy (calling trivy-fs and
-# $(call trivy-image,...)), and with IMAGES=true images, smoke, push, clean
-# and deploy (README.md, "App contract"). Plain GNU Make 3.81 (macOS's own).
+# $(call trivy-image,...)), with IMAGES=true images, smoke, push, clean
+# and deploy, and with INTEGRATION=true or solo integration (README.md,
+# "App contract"). Plain GNU Make 3.81 (macOS's own).
 
 SEMGREP  := semgrep/semgrep@sha256:67319956da3dcb58baf5b322899c15458e3963e7018a86aeeb5cd224e69cb77a
 TRIVY    := aquasec/trivy:0.76.1@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c
@@ -63,13 +64,17 @@ IMAGE_PREFIX ?= ghcr.io/poweredbycheese76/$(shell printf '%s' '$(APP)' | tr '[:u
 # "too many requests", and only then (bin/retry-pull).
 RETRY_PULL := $(PLATFORM)/bin/retry-pull
 TRIVY_FS_FLAGS ?= --skip-dirs /src/node_modules --skip-dirs /src/.ci
+# Extra flags for each image scan, e.g. --ignore-unfixed.
+TRIVY_IMAGE_FLAGS ?=
 
 .PHONY: ci secret-scan sast trivy-fs
 
-ifeq ($(IMAGES),true)
-ci: verify audit secret-scan sast trivy smoke
-else
 ci: verify audit secret-scan sast trivy
+ifeq ($(IMAGES),true)
+ci: smoke
+endif
+ifneq ($(filter true solo,$(INTEGRATION)),)
+ci: integration
 endif
 
 # The whole history, so a secret committed and later removed still fails.
@@ -96,6 +101,6 @@ trivy-fs:
 define trivy-image
 mkdir -p $(TMP)
 docker save -o $(TMP)/scan.tar $(1)
-docker run --rm $(CI_LABEL) -v $(TRIVY_CACHE):/root/.cache -v "$(CURDIR)/$(TMP):/in:ro" $(TRIVY) image --severity CRITICAL,HIGH --exit-code 1 --input /in/scan.tar; \
+docker run --rm $(CI_LABEL) -v $(TRIVY_CACHE):/root/.cache -v "$(CURDIR)/$(TMP):/in:ro" $(TRIVY) image $(TRIVY_IMAGE_FLAGS) --severity CRITICAL,HIGH --exit-code 1 --input /in/scan.tar; \
   status=$$?; rm -f $(TMP)/scan.tar; exit $$status
 endef

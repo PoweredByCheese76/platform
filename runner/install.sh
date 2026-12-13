@@ -64,5 +64,8 @@ fi
 [ -n "$token" ] || { echo "no registration token on stdin" >&2; exit 2; }
 ./config.sh --unattended --replace --url https://github.com/PoweredByCheese76 \
   --token "$token" --name "$name" --labels "$labels" --work _work
+# config.sh writes down the PATH of the shell it ran in: jobs need the one the
+# first runner has (README, Installation), whoever runs this.
+[ "$src" -ef "$dest" ] || [ ! -f "$src/.path" ] || cp "$src/.path" .path
 ./svc.sh install
 ./svc.sh start
