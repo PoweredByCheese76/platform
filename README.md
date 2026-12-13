@@ -74,7 +74,13 @@ On a new Mac, before the first job:
    cp ~/dev/platform/repo/queue/com.garyvalley.site-sync.plist ~/Library/LaunchAgents/
    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.garyvalley.site-sync.plist
    ```
-4. **Each app** (App contract below), then retire that app's old per-repo runner.
+4. **Preview sweep** (every 5 minutes; Previews below). Needs the Tailscale app
+   signed in on the Mac, with MagicDNS and HTTPS certificates on for the tailnet.
+   ```sh
+   cp ~/dev/platform/repo/queue/com.garyvalley.preview-sweep.plist ~/Library/LaunchAgents/
+   launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.garyvalley.preview-sweep.plist
+   ```
+5. **Each app** (App contract below), then retire that app's old per-repo runner.
 
 Nothing here deploys: the platform builds no images (`ci.env`).
 
@@ -161,6 +167,7 @@ Each app has:
   the rollout and checks the live site; it reads secrets with
   `$(PLATFORM)/bin/secret NAME`. An optional `live` target checks production
   (deploy runs it after the rollout, and the weekly pass runs it on its own).
+- Optional: a `preview` target, and its pull requests get a preview link (Previews below).
 - Only production containers in `k8s/`: no CI, monitoring CronJobs or tools on the Pis.
 
 `make ci` (from ci.mk) runs every check the workflow runs.
@@ -207,6 +214,44 @@ Prefer fixing the job (`$(RUN)-` names, `127.0.0.1::<port>`) to adding `solo`.
 
 A production deploy still never runs twice at once for one app (the stub's
 `production` concurrency group).
+
+### Previews
+
+A pull request's `image` job ends by keeping the images it just built running
+on the Mac mini (`bin/preview up`), at `https://<the Mac's tailnet name>:<port>/`,
+and comments the link on the pull request. `tailscale serve` holds the
+certificate and answers only devices on the owner's tailnet; behind it the
+containers publish on the Mac's loopback alone. Each push starts the preview
+afresh, and `bin/preview sweep` (LaunchAgent `com.garyvalley.preview-sweep`, log
+`~/dev/platform/artifacts/preview-sweep.log`) removes it, its images and its
+address within 5 minutes of the pull request closing. (Automerge's merges start
+no workflow, so a `closed` trigger would miss them.)
+
+A green pull request merges itself, and its preview goes with it: open it as a
+**draft** to look before it ships, then mark it ready.
+
+The app's Makefile says how to run it, in a `preview` target that retags the
+images it needs (`docker tag $(RUN)-web:$(TAG) $(PREVIEW)-web:$(TAG)`, since the job
+removes its own) and starts each container with `$(PREVIEW_RUN) --name
+$(PREVIEW)-<name>`. That puts it on the preview's own network, labelled, read-only,
+with no capabilities and 512 MB. One container publishes
+`127.0.0.1:$(PREVIEW_PORT):<port>`; an app with a second origin publishes that on
+`$(PREVIEW_PORT_2)`. The app's address is `https://$(PREVIEW_HOST):$(PREVIEW_PORT)`.
+
+- **Data is throwaway**: tmpfs or a volume labelled like the containers, never a
+  production secret, address or backup. The pull-request job has no
+  production secrets to pass.
+- **Sign-in**: Cheese ID accepts only the apps' real addresses, so it is off. An
+  app with the tests' stand-in sign-in passes `TEST_SIGN_IN_TOKEN=$(PREVIEW_TOKEN)`
+  and, instead of publishing a port itself, runs `$(PLATFORM)/bin/preview front
+  <container>:<port>`: a proxy whose `/__preview/sign-in` link signs the
+  visitor in as the test account.
+- **Limits**: 6 at once (`PREVIEW_MAX`); a new one replaces the one started
+  longest ago. A pull request keeps its port for life: 30000 + 1000 for each
+  app before it in `apps.txt` + its number, so only add to the end of that file.
+- A preview that can't start is a warning on the run, never a failed check.
+
+`bin/preview down APP PR` removes one by hand.
 
 ### The weekly pass
 

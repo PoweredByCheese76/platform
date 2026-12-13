@@ -1,0 +1,202 @@
+#!/usr/bin/env bash
+# Pull-request previews: the images a PR's CI run just built, kept running on
+# the Mac mini at an https address only the owner's tailnet can open (README,
+# "Previews"). Data is throwaway: no production secret, volume or address ever
+# reaches one, and every push starts it afresh.
+#
+#   bin/preview up APP PR       # in the app's checkout, its images built (TAG)
+#   bin/preview down APP PR
+#   bin/preview sweep           # LaunchAgent, every 5 min: drops closed PRs' previews
+#   bin/preview front UPSTREAM  # from an app's `preview` target: a proxy on
+#                               # PREVIEW_PORT with the stand-in sign-in link
+#
+# `up` does nothing for an app without a `preview` Makefile target. The target
+# gets PREVIEW (the name everything it makes starts with), PREVIEW_HOST,
+# PREVIEW_PORT, PREVIEW_PORT_2 (for an app with a second origin), PREVIEW_TOKEN
+# (a random test value) and PREVIEW_RUN (the `docker run` to use).
+#
+# Everything is labelled io.poweredbycheese.preview=<app>/<pr>, never with a
+# runner's label or a job's $(RUN), so runner/cleanup.sh leaves it alone.
+# macOS bash 3.2.
+set -euo pipefail
+export PATH=$PATH:/opt/homebrew/bin:/usr/local/bin:/usr/bin
+here=$(cd "$(dirname "$0")/.." && pwd -P)
+org=PoweredByCheese76
+label=io.poweredbycheese.preview
+max=${PREVIEW_MAX:-6} # Docker Desktop has 8 GB, and CI needs most of it
+tailscale=${TAILSCALE:-/Applications/Tailscale.app/Contents/MacOS/Tailscale}
+lock=${CI_STATE_DIR:-$HOME/dev/platform/artifacts/runners}/preview.lock
+CADDY=caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+marker='<!-- pbc-preview -->'
+
+die() { echo "preview: $*" >&2; exit 1; }
+
+# One change to Tailscale's serve list at a time: several runners share it.
+locked() {
+  local i rc=0
+  mkdir -p "$(dirname "$lock")"
+  for i in $(seq 1 60); do
+    mkdir "$lock" 2>/dev/null && break
+    [ -z "$(find "$lock" -maxdepth 0 -mmin +5 2>/dev/null)" ] || rmdir "$lock" 2>/dev/null || true
+    [ "$i" -lt 60 ] || die "another preview has held the lock for a minute"
+    sleep 1
+  done
+  "$@" </dev/null || rc=$?
+  rmdir "$lock"
+  return $rc
+}
+serve_on() { "$tailscale" serve --bg --https="$1" "http://127.0.0.1:$1" >/dev/null; }
+serve_off() { "$tailscale" serve --https="$1" off >/dev/null 2>&1 || true; }
+
+# APP and PR, checked: they name containers and pick the port.
+identify() {
+  app=$(printf '%s' "${1:-}" | tr '[:upper:]' '[:lower:]') pr=${2:-}
+  case $pr in '' | 0* | *[!0-9]*) die "not a pull request number: '$pr'" ;; esac
+  local n
+  n=$(grep -v '^#' "$here/apps.txt" | grep -nxF -- "$app" | cut -d: -f1) || die "$app is not in apps.txt"
+  id=preview-$app-$pr
+  # A PR keeps one address for life, and no closed PR's address is soon reused:
+  # 1000 ports an app, in apps.txt's order.
+  port=$((29000 + n * 1000 + pr % 1000)) port2=$((9000 + n * 1000 + pr % 1000))
+}
+
+# The loopback ports a preview's containers publish.
+ports_of() {
+  docker ps -aq --filter "label=$label=$1" | while read -r c; do
+    docker inspect -f '{{range .HostConfig.PortBindings}}{{range .}}{{.HostPort}}{{"\n"}}{{end}}{{end}}' "$c"
+  done | sed '/^$/d' | sort -u
+}
+
+remove() { # of the identified app and PR
+  locked serve_off "$port"; locked serve_off "$port2"
+  docker ps -aq --filter "label=$label=$app/$pr" | while read -r x; do docker rm -fv "$x" >/dev/null; done
+  docker volume ls -q --filter "label=$label=$app/$pr" | while read -r x; do docker volume rm -f "$x" >/dev/null; done
+  docker network ls -q --filter "label=$label=$app/$pr" | while read -r x; do docker network rm "$x" >/dev/null; done
+  docker image ls --format '{{.Repository}}:{{.Tag}}' | { grep "^$id-" || true; } | while read -r x; do docker rmi "$x" >/dev/null || true; done
+}
+
+# One comment a PR, edited from then on.
+comment() {
+  local repo=$org/$app old
+  old=$(gh api --paginate "repos/$repo/issues/$pr/comments" -q ".[] | select(.body | startswith(\"$marker\")) | .id" | head -n 1) || return 1
+  if [ -n "$old" ]; then
+    gh api -X PATCH "repos/$repo/issues/comments/$old" -f body="$marker
+$1" >/dev/null
+  elif [ "${2:-}" != edit ]; then
+    gh api "repos/$repo/issues/$pr/comments" -f body="$marker
+$1" >/dev/null
+  fi
+}
+
+previews() { docker ps -a --filter "label=$label" --format "{{.Label \"$label\"}}" | sort -u; }
+
+up() {
+  identify "$@"
+  if ! make -n preview PREVIEW=x >/dev/null 2>&1; then echo "$app has no preview target"; return 0; fi
+  local host token p code started
+  host=$("$tailscale" status --json | jq -r '.CertDomains[0] // empty') || die "Tailscale isn't running on this Mac"
+  [ -n "$host" ] || die "HTTPS certificates are off for this tailnet (Tailscale admin console, DNS)"
+  remove
+  # Room for this one: the previews started longest ago go first.
+  previews | while read -r p; do
+    started=$(docker ps -a --filter "label=$label=$p" --format '{{.CreatedAt}}' | sort | head -n 1)
+    echo "$started|$p"
+  done | sort -r | tail -n "+$max" | cut -d'|' -f2 | while read -r p; do
+    (identify "${p%/*}" "${p#*/}"; remove
+      comment "Preview stopped to make room for a newer one. The next push to this PR starts it again." edit) </dev/null || true
+  done
+
+  token=$(openssl rand -hex 24)
+  docker network create --label "$label=$app/$pr" "$id" >/dev/null
+  export PREVIEW=$id PREVIEW_HOST=$host PREVIEW_PORT=$port PREVIEW_PORT_2=$port2 PREVIEW_TOKEN=$token
+  export PREVIEW_RUN="docker run -d --label $label=$app/$pr --network $id --restart unless-stopped --read-only --cap-drop ALL --security-opt no-new-privileges --memory 512m"
+  if ! make preview; then remove; die "the app's preview target failed"; fi
+
+  for p in $(ports_of "$app/$pr"); do
+    code=000
+    for _ in $(seq 1 90); do
+      code=$(curl -s -o /dev/null -m 5 -w '%{http_code}' -H "Host: $host" "http://127.0.0.1:$p/") || true
+      case $code in 000 | 5??) sleep 1 ;; *) break ;; esac
+    done
+    case $code in 000 | 5??)
+      docker ps -aq --filter "label=$label=$app/$pr" | while read -r c; do
+        echo "---- $(docker inspect -f '{{.Name}}' "$c")"; docker logs --tail 30 "$c" 2>&1; done
+      remove; die "nothing answered on port $p ($code)" ;;
+    esac
+    locked serve_on "$p"
+    # The address itself, its certificate checked (the first one takes a while to issue).
+    curl -s -o /dev/null --retry 6 --retry-delay 5 --retry-all-errors -m 60 "https://$host:$p/" || { remove; die "https://$host:$p/ doesn't answer"; }
+  done
+
+  local body="**Preview:** https://$host:$port/ (commit ${TAG:0:7})"
+  if docker inspect "$id-front" >/dev/null 2>&1; then
+    body="$body
+**Signed in** as the test account: https://$host:$port/__preview/sign-in"
+  fi
+  comment "$body
+
+Opens on your own devices with Tailscale connected, nowhere else. Its data is made up and starts again with every push; Cheese ID sign-in doesn't work here. It is removed when this PR closes."
+  echo "preview: https://$host:$port/"
+}
+
+# A proxy in front of an app that has the tests' stand-in sign-in
+# (TEST_SIGN_IN_TOKEN, POST /api/auth/test with X-Test-Token): a link can't
+# send that request, so /__preview/sign-in sends it and passes the cookie on.
+front() {
+  local conf
+  conf="{
+	admin off
+	auto_https off
+}
+:8080 {
+	handle /__preview/sign-in {
+		reverse_proxy http://$1 {
+			method POST
+			rewrite ${PREVIEW_SIGN_IN_PATH:-/api/auth/test}
+			header_up X-Test-Token $PREVIEW_TOKEN
+			@ok status 2xx
+			handle_response @ok {
+				copy_response_headers {
+					include Set-Cookie
+				}
+				redir * ${PREVIEW_SIGN_IN_NEXT:-/} 302
+			}
+		}
+	}
+	handle {
+		reverse_proxy http://$1
+	}
+}"
+  $PREVIEW_RUN --name "$PREVIEW-front" --user 1000:1000 -p "127.0.0.1:$PREVIEW_PORT:8080" \
+    --tmpfs /tmp:mode=1777 -e XDG_CONFIG_HOME=/tmp -e XDG_DATA_HOME=/tmp -e CONF="$conf" \
+    "$CADDY" sh -c 'printf "%s\n" "$CONF" > /tmp/Caddyfile && exec caddy run --config /tmp/Caddyfile --adapter caddyfile' >/dev/null
+}
+
+# A merge made by automerge (GITHUB_TOKEN) starts no workflow, so no "closed"
+# event can be relied on: this asks GitHub instead. An answer it can't get
+# leaves the preview alone.
+sweep() {
+  local p state
+  previews | while read -r p; do
+    (identify "${p%/*}" "${p#*/}"
+      state=$(gh pr view "$pr" -R "$org/$app" --json state -q .state) || exit 0
+      case $state in CLOSED | MERGED)
+        remove
+        echo "$(date '+%F %T') removed $p ($state)"
+        comment "Preview removed: this PR is closed." edit ;;
+      esac) </dev/null || echo "$(date '+%F %T') FAILED: $p"
+  done
+  # An address whose containers are gone (a run that was killed). Unused networks go with runner/cleanup.sh's.
+  "$tailscale" serve status --json | jq -r '.Web // {} | to_entries[] | (.key | split(":")[1]) as $p
+      | select(.value.Handlers["/"].Proxy == "http://127.0.0.1:" + $p) | $p' | while read -r p; do
+    [ "$p" -ge 10000 ] && [ "$p" -lt 49000 ] || continue
+    [ -n "$(docker ps -aq --filter "label=$label" --filter "publish=$p")" ] || locked serve_off "$p"
+  done
+}
+
+case ${1:-} in
+  up | front) "$@" ;;
+  down) shift; identify "$@"; remove ;;
+  sweep) sweep ;;
+  *) die "usage: preview up|down APP PR | sweep | front UPSTREAM" ;;
+esac
