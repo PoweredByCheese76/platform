@@ -1,6 +1,6 @@
 ## Powered by Cheese rules (every repo)
 
-Kept in PoweredByCheese76/platform RULES.md and copied into each repo's CLAUDE.md by `queue/rules-sync.sh`: change them there, never in an app's copy. They hold for cloud sessions too, which never see ~/dev/CLAUDE.md.
+Kept in PoweredByCheese76/platform RULES.md and copied into each repo's CLAUDE.md by platform's queue/rules-sync.sh: change them there, never in an app's copy. They hold for cloud sessions too, which never see ~/dev/CLAUDE.md.
 
 ### How work moves
 - Branch, PR, CI on the mini's runners. Claude merges its own PRs and Renovate's once CI is green, workflow changes included, then makes sure main's run deploys. Never a red PR, never another thread's, never G's own hand-made ones.
