@@ -126,6 +126,7 @@ Every app runs these jobs, in this shape (five runner slots a run, plus automerg
 | integration | code changed, `INTEGRATION=true` or `solo` | `make integration`: tests against the whole app in containers (browser suites, API tests against the real backend, ZAP). `solo` runs it on runner `mac` only |
 | live | weekly pass, `DEPLOY=true` | `make live` if the app has it: checks against production |
 | automerge | same-repo PR, all green | squash-merge, then start the default branch's run; never a PR that touches `.github/workflows/` |
+| release | default branch, not a PR, not a rescan, all green, `RELEASE=true` in ci.env | tags `v<VERSION>` (the `VERSION` file) at that commit if the tag is new; a library such as Rind releases by a PR that changes `VERSION` |
 | deploy | default branch, not a PR, not a rescan, all green, code changed, `DEPLOY=true`, `DEPLOY_ENABLED=true` | `bin/check-secrets` (each credential tried against its service; a refused one stops the deploy), then `make deploy` in the `production` environment |
 
 **Documentation-only changes** skip the image, integration and deploy jobs
