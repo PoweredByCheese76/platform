@@ -7,6 +7,8 @@ on:
   push:
     branches: [main, master]
   pull_request:
+    # ready_for_review: a draft marked ready runs again, and merges when green.
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
     inputs:
       rescan:
