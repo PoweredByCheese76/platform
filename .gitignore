@@ -12,3 +12,5 @@
 *recovery-code*.txt
 *.pem
 *.key
+
+node_modules/

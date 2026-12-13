@@ -12,6 +12,7 @@ GitHub Actions reusable workflow (`.github/workflows/app-ci.yml`) + composite ac
 - `queue/site-sync.sh` brings the homepage's product listings in step with each app's `site.env` now; log in `~/dev/platform/artifacts/site-sync.log`.
 - `bin/secrets` shows which repositories' GitHub secrets are out of step with the store on the mini; change one with `bin/secrets set NAME` and `push` (README, The secrets store), never with `gh secret set` by hand.
 - `watch/watch.mjs --dry-run` shows what the watcher sees now, `--test` sends a test email; log in `~/dev/platform/artifacts/watch.log`.
+- `live/signed-in APP` signs in to the live app as the test account (README, The signed-in check); it signs in for real, so run it only to check a deploy.
 - Runners: `cd ~/dev/platform/runner && ./svc.sh status|stop|start` (and `runner-2`, `runner-3`, …). Add one: `runner/install.sh ~/dev/platform/runner N` (README).
 
 ## Workflow
