@@ -16,7 +16,7 @@ gets skipped as optional. (`DRY_RUN=1` shows what it would do.)
 - Rind pinned to an exact tag; Sign in with Cheese ID as the only sign-in; Rind's `CheeseTopBar`.
 - README and CLAUDE.md filled in.
 
-## Secrets (from the secrets store on the mini, never a local .env)
+## Secrets (from the secrets store on the mini, `bin/secrets` (README, "The secrets store"); never a local .env)
 - Repository: `GHCR_PULL_TOKEN` (pods pull images after the deploy job's token dies).
 - `production` environment: `KUBE_CONFIG` (the deployer for the app's namespace), `CLOUDFLARE_TUNNEL_TOKEN` if it has its own tunnel, the app's own keys. `KANIDM_CLIENT_SECRET` arrives when the clients are applied.
 - The deploy tries each with `bin/check-secrets` before changing anything.
