@@ -200,6 +200,10 @@ jobs:
           umask 077
           printf '%s\n' "$KUBE_CONFIG" > "$RUNNER_TEMP/kubeconfig"
           echo "KUBECONFIG=$RUNNER_TEMP/kubeconfig" >> "$GITHUB_ENV"
+      # Each credential tried against its service first (bin/check-secrets): a
+      # refused key stops here, before anything changes in production.
+      - name: Check the deploy's credentials
+        run: '"$PLATFORM/bin/check-secrets"'
       - name: Deploy and verify
         run: make deploy TAG="$TAG"
       - name: Remove the kubeconfig

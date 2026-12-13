@@ -125,7 +125,7 @@ Every app runs these jobs, in this shape (five runner slots a run, plus automerg
 | image | always | `IMAGES=true`: `make images`, `make smoke`, then on the default branch `make push` to GHCR. Every app: `make trivy` (dependencies via `trivy-fs`, each image via `trivy-image`) |
 | live | weekly pass, `DEPLOY=true` | `make live` if the app has it: checks against production |
 | automerge | same-repo PR, all green | squash-merge, then start the default branch's run; never a PR that touches `.github/workflows/` |
-| deploy | default branch, not a PR, not a rescan, all green, `DEPLOY=true`, `DEPLOY_ENABLED=true` | `make deploy` in the `production` environment |
+| deploy | default branch, not a PR, not a rescan, all green, `DEPLOY=true`, `DEPLOY_ENABLED=true` | `bin/check-secrets` (each credential tried against its service; a refused one stops the deploy), then `make deploy` in the `production` environment |
 
 Pull requests from forks never run (the stub's `if:`), so a public repository
 never runs a stranger's code on the Mac.
