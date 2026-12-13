@@ -80,7 +80,8 @@ Nothing here deploys: the platform builds no images (`ci.env`).
 
 ### Secrets
 
-None live in this repository; it is public. Where each comes from:
+None live in this repository; it is public. The apps' come from the secrets store
+(below). The platform's own:
 
 | Secret | Where | For |
 | --- | --- | --- |
@@ -215,6 +216,34 @@ the app's CI on its default branch with `rescan=true` (every check, no
 deploy), starting every app's run at once, then waits for them all. Apps
 not yet on the shared CI are skipped. A failure shows a macOS notification and
 is logged in `~/dev/platform/artifacts/weekly.log`.
+
+### The secrets store
+
+Every secret has one source: an encrypted file on the Mac mini,
+`~/dev/platform/secrets/store.age`. `bin/secrets` pushes from it to each
+repository's GitHub secrets, and the app's next deploy takes them on to the
+cluster. It shows names, never values, and asks before it changes GitHub.
+
+| To | Run |
+| --- | --- |
+| See what is out of step (changes nothing) | `bin/secrets` or `bin/secrets diff REPO` |
+| Change a secret | `bin/secrets set NAME`, then `bin/secrets push` |
+| Take new values from the projects' own secret files | `bin/secrets import` |
+| Replace one that GitHub got some other way | `bin/secrets push REPO/production/NAME` |
+| Use one in a script | `bin/secrets get NAME \| …` |
+
+GitHub never shows a secret's value, so the store only vouches for what it
+pushed itself: anything else is listed as *unproven* and left alone until
+you push it by name.
+
+- **Add a secret:** give it a name, its targets and, if it has one, its source
+  file in `map.json` beside the store.
+- **Not in the store:** a deployer's `KUBE_CONFIG` (made from the cluster) and
+  Kanidm's client secrets (made by Kanidm, sent by cheese-id's
+  `make kanidm-clients`). `map.json` says where each comes from.
+- **The key**, `store.key` in the same folder, opens the store. Keep a copy of
+  both off the mini: the store can't be opened without the key, nor rebuilt in
+  full from GitHub.
 
 ### Shared rules (`RULES.md`)
 
