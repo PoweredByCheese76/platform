@@ -52,12 +52,13 @@ On a new Mac, before the first job:
    repositories in the runner group (Settings → Actions → Runner groups →
    Default), for CyclingVigilante.
 
-   More runners run more jobs at once (3 to start; each needs Docker Desktop
-   memory for a build, so raise it to 8 GB or more in Settings → Resources).
-   Runner N is `mac-N` in `~/dev/platform/runner-N`, with binaries copied
-   from the first:
+   More runners run more jobs at once (4 since 2026-12-13: with 3, a week's
+   jobs waited 392 hours and ran for 62). Each needs Docker Desktop memory for
+   a build: 8 GB in Settings → Resources holds four.
+   Runner N is `mac-N` in `~/dev/platform/runner-N`, with binaries and `PATH`
+   copied from the first:
    ```sh
-   for n in 2 3; do
+   for n in 2 3 4; do
      gh api -X POST orgs/PoweredByCheese76/actions/runners/registration-token -q .token |
        ~/dev/platform/repo/runner/install.sh ~/dev/platform/runner $n
    done
