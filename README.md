@@ -166,7 +166,9 @@ Each app has:
   different apps run at the same time, so no fixed `container_name:` and no
   fixed host port: publish `127.0.0.1::<port>` and find it with `docker port`. `deploy` applies the app's `k8s/` with `KUBECONFIG`, waits for
   the rollout and checks the live site; it reads secrets with
-  `$(PLATFORM)/bin/secret NAME`. An optional `live` target checks production
+  `$(PLATFORM)/bin/secret NAME`, or runs a script under
+  `$(PLATFORM)/bin/deploy-env`, which sets every secret and repository or
+  production-environment variable as an environment variable of its name. An optional `live` target checks production
   (deploy runs it after the rollout, and the weekly pass runs it on its own).
 - Only production containers in `k8s/`: no CI, monitoring CronJobs or tools on the Pis.
 

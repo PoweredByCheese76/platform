@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Runs a command with every deploy secret and repository/environment variable
+# of the app as an environment variable of the same name, for a deploy script
+# that reads many of them (`$(PLATFORM)/bin/deploy-env ./scripts/deploy-k8s.sh`).
+# The deploy job passes them as DEPLOY_SECRETS and DEPLOY_VARS (JSON); a name
+# already set in the environment (TAG, GHCR_TOKEN, …) wins, and only
+# UPPER_CASE names are taken (not github_token). Values stay masked in the log.
+# For one secret, `bin/secret NAME` is enough.
+set -euo pipefail
+[ $# -gt 0 ] || { echo "usage: deploy-env COMMAND [ARG...]" >&2; exit 2; }
+: "${DEPLOY_SECRETS:?only the deploy job has DEPLOY_SECRETS}"
+exec python3 -I -c '
+import json, os, re, sys
+for source in ("DEPLOY_VARS", "DEPLOY_SECRETS"):
+    for name, value in json.loads(os.environ.get(source) or "{}").items():
+        if re.fullmatch(r"[A-Z_][A-Z0-9_]*", name) and isinstance(value, str) and value:
+            os.environ.setdefault(name, value)
+os.execvp(sys.argv[1], sys.argv[1:])
+' "$@"

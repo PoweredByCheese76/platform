@@ -242,6 +242,9 @@ jobs:
       # The app's deploy script picks out the secrets it needs by name
       # ("$PLATFORM/bin/secret NAME"); each value stays masked in the log.
       DEPLOY_SECRETS: ${{ toJSON(secrets) }}
+      # The app's repository and production-environment variables, likewise
+      # (bin/deploy-env hands both to a script as plain environment variables).
+      DEPLOY_VARS: ${{ toJSON(vars) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: PoweredByCheese76/platform/.github/actions/setup@main # nosemgrep: github-actions-mutable-action-tag -- this repo, on purpose: every app follows platform main (README)
