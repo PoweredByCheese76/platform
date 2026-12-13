@@ -149,6 +149,12 @@ jobs:
       BASE: ${{ github.event.repository.default_branch }}
     steps:
       - run: |
+          # A draft is held on purpose (a major update, or work waiting for G):
+          # green and not merged is the right answer, not a failed run.
+          if [ "$(gh pr view "$PR" -R "$GITHUB_REPOSITORY" --json isDraft -q .isDraft)" = true ]; then
+            echo "::notice::Draft: checks passed; it merges once marked ready and green."
+            exit 0
+          fi
           if gh pr diff "$PR" -R "$GITHUB_REPOSITORY" --name-only | grep -q '^\.github/workflows/'; then
             echo "Changes a workflow: GITHUB_TOKEN may not merge it. Merge it by hand once green."
             exit 0
