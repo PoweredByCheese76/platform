@@ -14,7 +14,7 @@ GitHub Actions reusable workflow (`.github/workflows/app-ci.yml`) + composite ac
 
 ## Workflow
 - Apps call `app-ci.yml@main`: a merge here changes every app's CI at once, so test a change on one app's branch first (point its stub at your branch, then back).
-- New app: copy `templates/app-ci-stub.yml` to `.github/workflows/ci.yml`, `templates/ci.env` and `templates/site.env`, add `app: <repo>` to its homepage product page, include `ci.mk` in its Makefile, list it in `apps.txt` and `~/dev/renovate/config.js`.
+- New app: `bin/new-app <name> "<Title>"` (repo, stub, ci.env, site.env, Makefile, CLAUDE.md, apps.txt and Cheese ID client PRs), then NEW-APP.md for the rest.
 
 ## Gotchas
 - The runners, the weekly pass and site-sync live on the Mac mini, which is also where code is edited since 2026-12-05. Never switch `~/dev/platform/repo` (or `~/dev/homepage/repo`) off `main`: the runner hooks and site-sync run from them and repo-sync keeps them current. Make changes in a worktree.

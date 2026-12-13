@@ -1,0 +1,114 @@
+#!/usr/bin/env bash
+# Starts a new Powered by Cheese app: everything that can be done from the
+# GitHub API in one go, then the list of what is left (NEW-APP.md has the
+# whole checklist and why each step exists).
+#
+#   bin/new-app <name> "<Title>"          # name: lowercase, the repo and host name
+#   DRY_RUN=1 bin/new-app <name> "<Title>"
+#
+# It creates the private repository PoweredByCheese76/<name> and commits to
+# its main branch: the CI stub, ci.env, site.env, renovate.json5, a Makefile
+# and a CLAUDE.md from templates/ (then queue/rules-sync.sh adds the shared
+# rules), with the repository variable DEPLOY_ENABLED=false. It opens pull
+# requests adding the app to platform's apps.txt and a Kanidm client to
+# cheese-id. Nothing deploys until DEPLOY_ENABLED is true.
+set -euo pipefail
+org=PoweredByCheese76
+here=$(cd "$(dirname "$0")/.." && pwd)
+name=${1:?usage: new-app <name> "<Title>"}
+title=${2:?usage: new-app <name> "<Title>"}
+printf '%s' "$name" | grep -Eqx '[a-z][a-z0-9-]{1,30}' || { echo "new-app: the name must be lowercase letters, digits and dashes" >&2; exit 1; }
+repo=$org/$name
+dry() { if [ -n "${DRY_RUN:-}" ]; then echo "would: $*"; return 0; fi; "$@"; }
+say() { echo "new-app: $*"; }
+
+if gh api "repos/$repo" >/dev/null 2>&1; then
+  say "$repo exists already: adding only what's missing."
+else
+  dry gh api "orgs/$org/repos" -f name="$name" -f description="$title (Powered by Cheese)" \
+    -F private=true -F auto_init=true -F delete_branch_on_merge=true >/dev/null
+  [ -n "${DRY_RUN:-}" ] || say "created $repo (private)"
+fi
+
+# Puts one file on main if it isn't there yet (never overwrites).
+put() { # path source
+  if gh api "repos/$repo/contents/$1" >/dev/null 2>&1; then say "kept $1"; return; fi
+  local body
+  body=$(sed -e "s/__APP__/$name/g" -e "s/__TITLE__/$title/g" "$2" | base64 | tr -d '\n')
+  dry gh api -X PUT "repos/$repo/contents/$1" -f message="Start $title on the Powered by Cheese platform (bin/new-app)" \
+    -f content="$body" >/dev/null
+  [ -n "${DRY_RUN:-}" ] || say "added $1"
+}
+put .github/workflows/ci.yml "$here/templates/app-ci-stub.yml"
+put ci.env "$here/templates/ci.env"
+put site.env "$here/templates/site.env"
+put Makefile "$here/templates/Makefile"
+put CLAUDE.md "$here/templates/CLAUDE.md"
+put renovate.json5 "$here/templates/renovate.json5"
+
+dry gh api -X POST "repos/$repo/actions/variables" -f name=DEPLOY_ENABLED -f value=false >/dev/null 2>&1 ||
+  say "DEPLOY_ENABLED: set it in the repository's variables (the API refused here)"
+
+# The shared rules into its CLAUDE.md.
+if [ -z "${DRY_RUN:-}" ]; then "$here/queue/rules-sync.sh" "$name" || say "rules-sync failed: run queue/rules-sync.sh $name"; fi
+
+# A pull request that changes one file on a fresh branch of another repo.
+pr_file() { # repo branch path title new-content-file
+  local r=$1 b=$2 p=$3 t=$4 f=$5 base sha cur
+  if [ -n "${DRY_RUN:-}" ]; then echo "would: PR on $r ($p): $t"; return 0; fi
+  base=$(gh api "repos/$r" -q .default_branch)
+  sha=$(gh api "repos/$r/git/ref/heads/$base" -q .object.sha)
+  gh api "repos/$r/git/refs" -f ref="refs/heads/$b" -f sha="$sha" >/dev/null 2>&1 || true
+  cur=$(gh api "repos/$r/contents/$p?ref=$b" -q .sha 2>/dev/null || true)
+  if [ -n "$cur" ]; then
+    gh api -X PUT "repos/$r/contents/$p" -f branch="$b" -f message="$t" -f content="$(base64 < "$f" | tr -d '\n')" -f sha="$cur" >/dev/null
+  else
+    gh api -X PUT "repos/$r/contents/$p" -f branch="$b" -f message="$t" -f content="$(base64 < "$f" | tr -d '\n')" >/dev/null
+  fi
+  gh api "repos/$r/pulls" -f head="$b" -f base="$base" -f title="$t" -f body="Opened by platform's bin/new-app for $repo." -q .html_url
+}
+tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+
+gh api "repos/$org/platform/contents/apps.txt" -H 'Accept: application/vnd.github.raw' > "$tmp/apps.txt"
+if ! grep -qx "$name" "$tmp/apps.txt"; then
+  echo "$name" >> "$tmp/apps.txt"
+  pr_file "$org/platform" "add-$name" apps.txt "Add $title to the weekly pass" "$tmp/apps.txt"
+fi
+
+if ! gh api "repos/$org/cheese-id/contents/clients-kanidm/$name.json" >/dev/null 2>&1; then
+  cat > "$tmp/client.json" <<JSON
+{
+  "name": "$name",
+  "displayname": "$title",
+  "image": "clients/logos/$name.svg",
+  "landing": "https://$name.poweredbycheese.com/",
+  "redirect_urls": [
+    "https://$name.poweredbycheese.com/api/auth/callback"
+  ],
+  "public": false,
+  "scope_map": {
+    "idm_all_persons": ["openid", "email", "profile"]
+  },
+  "prefer_short_username": true,
+  "legacy_crypto": false,
+  "secret_to": {
+    "repo": "$repo",
+    "env": "production",
+    "name": "KANIDM_CLIENT_SECRET"
+  }
+}
+JSON
+  pr_file "$org/cheese-id" "client-$name" "clients-kanidm/$name.json" "Add $title as a Cheese ID client" "$tmp/client.json"
+fi
+
+cat <<EOF
+
+new-app: $repo is started. Left to do (NEW-APP.md says how and why):
+  - the app itself, its Makefile targets, k8s/ (with a nightly NAS backup, 3 kept) and README
+  - secrets: GHCR_PULL_TOKEN (repository), KUBE_CONFIG and the tunnel token (production) from the secrets store
+  - Cheese ID: its logo (clients/logos/$name.svg), a limited group if it isn't open to everyone, then apply the clients on the mini
+  - Cloudflare: the tunnel's public hostname, and $name.poweredbycheese.com in the country-block rule
+  - homepage: content page with app: $name, CENTER_APPS, content/help/$name.yml, status CHECKS
+  - ~/dev/renovate/config.js on the mini; admin's APPS if it gets a console
+  - then DEPLOY_ENABLED=true
+EOF

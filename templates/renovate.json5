@@ -1,0 +1,31 @@
+// Weekly update PRs, opened by Renovate on the Mac mini (~/dev/renovate,
+// launchd, Mondays). CI runs on each, and a green one merges itself, except an
+// Actions bump: GITHUB_TOKEN can't merge a workflow change, so those wait for
+// a hand merge. minimumReleaseAge matches pnpm's (pnpm-workspace.yaml).
+{
+  $schema: 'https://docs.renovatebot.com/renovate-schema.json',
+  extends: ['config:recommended', ':disableDependencyDashboard'],
+  enabledManagers: ['npm', 'dockerfile', 'github-actions'],
+  minimumReleaseAge: '7 days',
+  internalChecksFilter: 'strict',
+  prHourlyLimit: 0,
+  prConcurrentLimit: 0,
+  rebaseWhen: 'conflicted',
+  packageRules: [
+    { matchManagers: ['npm'], matchUpdateTypes: ['minor', 'patch'], groupName: 'npm' },
+    { matchManagers: ['dockerfile'], groupName: 'docker' },
+    { matchManagers: ['github-actions'], groupName: 'actions' },
+    {
+      description: 'Node 24 is the LTS line chosen; the next one is a decision.',
+      matchDatasources: ['docker', 'github-releases'],
+      matchPackageNames: ['/(^|/)node$/', 'actions/node-versions'],
+      matchUpdateTypes: ['major'],
+      enabled: false,
+    },
+    {
+      description: 'pnpm (packageManager) and the Node range (engines) move by hand, with the Dockerfile.',
+      matchDepTypes: ['packageManager', 'engines'],
+      enabled: false,
+    },
+  ],
+}
