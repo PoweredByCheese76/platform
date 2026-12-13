@@ -17,7 +17,7 @@ org=PoweredByCheese76
 here=$(cd "$(dirname "$0")/.." && pwd)
 name=${1:?usage: new-app <name> "<Title>"}
 title=${2:?usage: new-app <name> "<Title>"}
-printf '%s' "$name" | grep -Eqx '[a-z][a-z0-9-]{1,30}' || { echo "new-app: the name must be lowercase letters, digits and dashes" >&2; exit 1; }
+[[ $name =~ ^[a-z][a-z0-9-]{1,30}$ ]] || { echo "new-app: the name must be lowercase letters, digits and dashes" >&2; exit 1; }
 repo=$org/$name
 dry() { if [ -n "${DRY_RUN:-}" ]; then echo "would: $*"; return 0; fi; "$@"; }
 say() { echo "new-app: $*"; }
