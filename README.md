@@ -109,8 +109,8 @@ deletion; only organization owners can write here.
   beta or building): edit `site.env` in the app's repository and merge it. The
   homepage pull request follows within 5 minutes (`queue/site-sync.sh` to run it now).
 - **Run the weekly pass now:** `queue/weekly.sh` (or `queue/weekly.sh cheddar`).
-- **Add an app:** follow the contract below, then add it to `apps.txt` and to
-  `~/dev/renovate/config.js`.
+- **Add an app:** `bin/new-app <name> "<Title>"`, then the rest of NEW-APP.md
+  (the whole checklist, with why each step exists).
 
 ## System design and architecture
 
