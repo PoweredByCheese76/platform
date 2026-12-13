@@ -18,15 +18,16 @@ shellcheck:
 	shellcheck bin/* runner/*.sh queue/*.sh
 
 plists:
-	plutil -lint queue/*.plist
+	plutil -lint queue/*.plist watch/*.plist
 
 # queue/site-sync.sh against a scratch homepage and a fake gh, and the
 # runners' Docker cleanup against a fake docker, bin/check-secrets against a
-# fake curl: no network.
+# fake curl, the watcher's decisions: no network.
 test:
 	bash queue/test-site-sync.sh
 	bash runner/test-cleanup.sh
 	bash bin/test-check-secrets.sh
+	node --test watch/watch.test.mjs
 
 # No package dependencies to audit; the pinned images are covered by trivy-fs.
 audit:

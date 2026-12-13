@@ -74,7 +74,14 @@ On a new Mac, before the first job:
    cp ~/dev/platform/repo/queue/com.garyvalley.site-sync.plist ~/Library/LaunchAgents/
    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.garyvalley.site-sync.plist
    ```
-4. **Each app** (App contract below), then retire that app's old per-repo runner.
+4. **The watcher** (every 5 minutes; The watcher below). Its settings,
+   `~/dev/platform/secrets/watch.json`, and its check-in key are on the Mac
+   mini only.
+   ```sh
+   cp ~/dev/platform/repo/watch/com.garyvalley.watch.plist ~/Library/LaunchAgents/
+   launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.garyvalley.watch.plist
+   ```
+5. **Each app** (App contract below), then retire that app's old per-repo runner.
 
 Nothing here deploys: the platform builds no images (`ci.env`).
 
@@ -89,7 +96,9 @@ None live in this repository; it is public. Where each comes from:
 | App deploy secrets (`CLOUDFLARE_TUNNEL_TOKEN`, …) | each app's `production` environment | the app's deploy script, via `bin/secret` |
 | `GHCR_PULL_TOKEN` | each app's repository secret (a classic token of garyvalley's with only `read:packages`; GitHub Free gives private repositories no organization secrets) | the `ghcr` image-pull Secret the deploy writes; without it, the job's `GITHUB_TOKEN`, which dies with the job |
 | Renovate token | `~/dev/renovate/secrets/renovate-token.txt` | update PRs |
-| `gh` sign-in | the Mac mini's keychain | the weekly pass and the site listing sync |
+| `gh` sign-in | the Mac mini's keychain | the weekly pass, the site listing sync and the watcher |
+| Mailjet API key pair | `~/dev/.secrets/mailjet-keys.txt` | the watcher's emails |
+| Check-in key (Ed25519) | `~/dev/platform/secrets/heartbeat-key.pem`; its public half is the homepage's `HEARTBEAT_KEY` | proves to the status service that the mini is alive |
 
 Every app passes its secrets to `app-ci.yml@main` (`secrets: inherit`), so
 whoever can change this repository's `main` can reach every app's secrets.
@@ -215,6 +224,33 @@ the app's CI on its default branch with `rescan=true` (every check, no
 deploy), starting every app's run at once, then waits for them all. Apps
 not yet on the shared CI are skipped. A failure shows a macOS notification and
 is logged in `~/dev/platform/artifacts/weekly.log`.
+
+### The watcher
+
+Two watchers email G, and each watches the other:
+
+| Who | Watches | How |
+| --- | --- | --- |
+| The homepage's status service, on the Pis | every app, Cheese ID, and the Mac mini | asks each app's address every 5 minutes; the mini checks in every 5, and is missed after 16 |
+| `watch/watch.mjs`, on the mini | the Pis, every app's NAS backup, the CI runners, the status service, Cheese ID sign-up, the Claude app | a LaunchAgent every 5 minutes |
+
+One email when something stops and one when it is back, never a reminder.
+Something is down at its second miss in a row (about 5 to 10 minutes; a
+backup once it is 26 hours old). A check that can't run at all says so after
+an hour. An email that couldn't be sent goes at the next pass. If the home's
+internet is down, nothing can be sent until it is back.
+
+A backup is any CronJob with `backup` in its name, so a new app's is watched
+from its first deploy; apps that copy continuously are listed in `watch.json`.
+
+**Sign-up:** Kanidm forgets that public sign-up is on whenever it restarts.
+At the second miss the watcher brings `~/dev/cheese-id/repo` up to date, runs
+its `make kanidm-init` and emails how it went. It tries once per outage: the
+repair signs in as the admins, and repeating a wrong password would lock them.
+
+- What it sees now: `watch/watch.mjs --dry-run`. A test email: `--test`.
+- Log: `~/dev/platform/artifacts/watch.log`; what it has told G:
+  `~/dev/platform/artifacts/watch/state.json`.
 
 ### Shared rules (`RULES.md`)
 
