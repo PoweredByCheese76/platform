@@ -215,6 +215,15 @@ deploy), starting every app's run at once, then waits for them all. Apps
 not yet on the shared CI are skipped. A failure shows a macOS notification and
 is logged in `~/dev/platform/artifacts/weekly.log`.
 
+### Shared rules (`RULES.md`)
+
+`RULES.md` holds the rules every repository shares: how work moves, what
+always needs G, the standing rules and what "done" means. `queue/rules-sync.sh`
+copies it into each app's `CLAUDE.md` between two markers and opens a
+`rules-sync` pull request where an app's copy differs (documentation only, so
+automerge takes it). The weekly pass runs it; run it by hand after changing
+`RULES.md` (`DRY_RUN=1` to see what would change). Never edit an app's copy.
+
 ### Site listings (`site.env`)
 
 Each app says where it shows on poweredbycheese.com in `site.env` at the root

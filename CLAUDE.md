@@ -1,7 +1,7 @@
 # Platform
 
 The shared CI, runner and weekly queue for every PoweredByCheese76 app. Design and contract: README.md.
-~/dev/CLAUDE.md applies too.
+~/dev/CLAUDE.md applies too, and RULES.md (the rules every repository shares: `queue/rules-sync.sh` copies them into each app's CLAUDE.md).
 
 ## Stack
 GitHub Actions reusable workflow (`.github/workflows/app-ci.yml`) + composite action (`.github/actions/setup`) · `ci.mk` included by every app's Makefile · org runners on the Mac mini (`mac` in `~/dev/platform/runner`, `mac-N` in `~/dev/platform/runner-N`, label `ci`), one job each, several at once · LaunchAgents `com.garyvalley.ci-weekly` (weekly pass) and `com.garyvalley.site-sync` (homepage listings from each app's `site.env`, every 5 min).

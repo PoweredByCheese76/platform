@@ -27,6 +27,10 @@ failed=()
 if [ "$all" = true ] && ! "$here/queue/site-sync.sh" >> "$HOME/dev/platform/artifacts/site-sync.log" 2>&1; then
   echo "$(date '+%F %T') site-sync: FAILED (see site-sync.log)"; failed+=(site-sync)
 fi
+# And every app's CLAUDE.md in step with RULES.md (queue/rules-sync.sh).
+if [ "$all" = true ] && ! "$here/queue/rules-sync.sh" >> "$HOME/dev/platform/artifacts/rules-sync.log" 2>&1; then
+  echo "$(date '+%F %T') rules-sync: FAILED (see rules-sync.log)"; failed+=(rules-sync)
+fi
 # Start every app's run first, then wait for each: the runners take them as
 # they free up, several at once (README, "The runner").
 apps=(); ids=()
