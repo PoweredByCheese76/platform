@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- The watcher (watch/watch.mjs): every 5 minutes, emails G when a Pi, backup, CI runner, the status page, Cheese ID sign-up or Claude on the mini stops or starts working. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.garyvalley.watch</string>
+  <key>ProgramArguments</key>
+  <array><string>/opt/homebrew/opt/node@24/bin/node</string><string>/Users/garyvalley/dev/platform/repo/watch/watch.mjs</string></array>
+  <key>EnvironmentVariables</key>
+  <dict><key>PATH</key><string>/opt/homebrew/opt/node@24/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string></dict>
+  <key>StartInterval</key><integer>300</integer>
+  <key>RunAtLoad</key><true/>
+  <key>StandardOutPath</key><string>/Users/garyvalley/dev/platform/artifacts/watch.log</string>
+  <key>StandardErrorPath</key><string>/Users/garyvalley/dev/platform/artifacts/watch.log</string>
+</dict>
+</plist>

@@ -309,6 +309,10 @@ jobs:
         run: '"$PLATFORM/bin/check-secrets"'
       - name: Deploy and verify
         run: make deploy TAG="$TAG"
+      # The live site, as a person on an iPhone meets it: live/signed-in does
+      # nothing for an app that isn't open to any Cheese ID.
+      - name: Sign in to the live app
+        run: '"$PLATFORM/live/signed-in" "${GITHUB_REPOSITORY#*/}"'
       - name: Remove the kubeconfig
         if: always()
         run: rm -f "$RUNNER_TEMP/kubeconfig"

@@ -4,12 +4,15 @@ The shared CI, runner and weekly queue for every PoweredByCheese76 app. Design a
 ~/dev/CLAUDE.md applies too, and RULES.md (the rules every repository shares: `queue/rules-sync.sh` copies them into each app's CLAUDE.md).
 
 ## Stack
-GitHub Actions reusable workflow (`.github/workflows/app-ci.yml`) + composite action (`.github/actions/setup`) · `ci.mk` included by every app's Makefile · org runners on the Mac mini (`mac` in `~/dev/platform/runner`, `mac-N` in `~/dev/platform/runner-N`, label `ci`), one job each, several at once · LaunchAgents `com.garyvalley.ci-weekly` (weekly pass) and `com.garyvalley.site-sync` (homepage listings from each app's `site.env`, every 5 min).
+GitHub Actions reusable workflow (`.github/workflows/app-ci.yml`) + composite action (`.github/actions/setup`) · `ci.mk` included by every app's Makefile · org runners on the Mac mini (`mac` in `~/dev/platform/runner`, `mac-N` in `~/dev/platform/runner-N`, label `ci`), one job each, several at once · LaunchAgents `com.garyvalley.ci-weekly` (weekly pass) and `com.garyvalley.site-sync` (homepage listings from each app's `site.env`, every 5 min) and `com.garyvalley.watch` (the watcher, every 5 min).
 
 ## Commands
 - `make ci` (actionlint, shellcheck, plist lint, the site-sync and runner-cleanup tests, gitleaks, Semgrep, Trivy).
 - `queue/weekly.sh [app ...]` runs the weekly pass now; log in `~/dev/platform/artifacts/weekly.log`.
 - `queue/site-sync.sh` brings the homepage's product listings in step with each app's `site.env` now; log in `~/dev/platform/artifacts/site-sync.log`.
+- `bin/secrets` shows which repositories' GitHub secrets are out of step with the store on the mini; change one with `bin/secrets set NAME` and `push` (README, The secrets store), never with `gh secret set` by hand.
+- `watch/watch.mjs --dry-run` shows what the watcher sees now, `--test` sends a test email; log in `~/dev/platform/artifacts/watch.log`.
+- `live/signed-in APP` signs in to the live app as the test account (README, The signed-in check); it signs in for real, so run it only to check a deploy.
 - `bin/preview down APP PR` removes a pull request's preview by hand; `bin/preview sweep` drops those of closed PRs (LaunchAgent `com.garyvalley.preview-sweep`; log `~/dev/platform/artifacts/preview-sweep.log`).
 - Runners: `cd ~/dev/platform/runner && ./svc.sh status|stop|start` (and `runner-2`, `runner-3`, …). Add one: `runner/install.sh ~/dev/platform/runner N` (README).
 
@@ -29,5 +32,6 @@ GitHub Actions reusable workflow (`.github/workflows/app-ci.yml`) + composite ac
 - GHCR paths must be lowercase: use `IMAGE_PREFIX` (setup action / ci.mk), never `ghcr.io/$GITHUB_REPOSITORY`.
 - macOS runs `run:` steps with bash 3.2: no `${x,,}`, `mapfile` or associative arrays.
 - Deploy secrets reach `make deploy` as `DEPLOY_SECRETS` JSON; read one with `$PLATFORM/bin/secret NAME`.
+- From a LaunchAgent the cluster's LAN address has no route (macOS Local Network privacy); the watcher goes over Tailscale, with the address in `secrets/watch.json`.
 - The repo is public (so public CyclingVigilante can call it): never commit a secret, hostname inventory or kubeconfig.
 - The stub skips fork PRs; never remove that `if:` (public repos would run strangers' code on the Mac).

@@ -15,24 +15,28 @@ actionlint:
 	docker run --rm -v "$(CURDIR):/repo:ro" -w /repo $(ACTIONLINT) -color
 
 shellcheck:
-	shellcheck bin/* runner/*.sh queue/*.sh
+	shellcheck $(filter-out bin/secrets,$(wildcard bin/*)) live/signed-in runner/*.sh queue/*.sh
 
 plists:
-	plutil -lint queue/*.plist
+	plutil -lint queue/*.plist watch/*.plist
 
 # queue/site-sync.sh against a scratch homepage and a fake gh, and the
 # runners' Docker cleanup against a fake docker, bin/check-secrets against a
-# fake curl, bin/retry-pull against a fake build: no network.
+# fake curl, bin/retry-pull against a fake build, bin/secrets against a fake gh,
+# and the decisions of the watcher and the signed-in check. Only npm uses the network.
 test:
 	bash queue/test-site-sync.sh
 	bash runner/test-cleanup.sh
 	bash bin/test-check-secrets.sh
-	bash bin/test-ci-changes.sh
+	bash bin/test-secrets.sh
 	bash bin/test-retry-pull.sh
+	bash bin/test-ci-changes.sh
 	bash bin/test-preview.sh
+	node --test watch/watch.test.mjs
+	cd live && npm ci --silent --no-audit --no-fund && node --test
 
-# No package dependencies to audit; the pinned images are covered by trivy-fs.
+# The signed-in check's one package; the pinned images are covered by trivy-fs.
 audit:
-	@echo "no dependencies"
+	cd live && npm audit
 
 trivy: trivy-fs
