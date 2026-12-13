@@ -60,6 +60,9 @@ endif
 endif
 # CI sets it from the repository (the setup action); GHCR names are lowercase.
 IMAGE_PREFIX ?= ghcr.io/poweredbycheese76/$(shell printf '%s' '$(APP)' | tr '[:upper:]' '[:lower:]')
+# Before a `docker build` or `docker pull`: tries again when a registry answers
+# "too many requests", and only then (bin/retry-pull).
+RETRY_PULL := $(PLATFORM)/bin/retry-pull
 TRIVY_FS_FLAGS ?= --skip-dirs /src/node_modules --skip-dirs /src/.ci
 # Extra flags for each image scan, e.g. --ignore-unfixed.
 TRIVY_IMAGE_FLAGS ?=
