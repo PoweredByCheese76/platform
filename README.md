@@ -127,7 +127,7 @@ Every app runs these jobs, in this shape (five runner slots a run, plus automerg
 | live | weekly pass, `DEPLOY=true` | `make live` if the app has it: checks against production |
 | automerge | same-repo PR, all green | squash-merge, then start the default branch's run; never a PR that touches `.github/workflows/` |
 | release | default branch, not a PR, not a rescan, all green, `RELEASE=true` in ci.env | tags `v<VERSION>` (the `VERSION` file) at that commit if the tag is new; a library such as Rind releases by a PR that changes `VERSION` |
-| deploy | default branch, not a PR, not a rescan, all green, `DEPLOY=true`, `DEPLOY_ENABLED=true` | `bin/check-secrets` (each credential tried against its service; a refused one stops the deploy), then `make deploy` in the `production` environment |
+| deploy | default branch, not a PR, not a rescan, all green, `DEPLOY=true`, `DEPLOY_ENABLED=true` | `bin/check-secrets` (each credential tried against its service; a refused one stops the deploy), `make deploy` in the `production` environment, then `live/signed-in` |
 
 Pull requests from forks never run (the stub's `if:`), so a public repository
 never runs a stranger's code on the Mac.
@@ -244,6 +244,26 @@ you push it by name.
 - **The key**, `store.key` in the same folder, opens the store. Keep a copy of
   both off the mini: the store can't be opened without the key, nor rebuilt in
   full from GitHub.
+
+### The signed-in check
+
+After an app's deploy, `live/signed-in APP` signs in to the live site as a
+person on an iPhone does: WebKit at Safari's size, "Continue with Cheese ID",
+and the app must then know who it is, still after a reload, with no error on
+the page. A failure turns the deploy job red; the new version stays up.
+
+It covers the apps that need a sign-in and take any Cheese ID: Homefile,
+Gather and Sat Track (the list is in `live/signed-in` and
+`live/signed-in.mjs`). It can't see what only an admin or an invited person can.
+
+The account is `signed-in-check`: an ordinary Cheese ID, in no group of ours,
+with an address that can receive no mail. Each app keeps one account for it.
+cheese-id's `make kanidm-test-person` makes it (`RESET=1` for a new password)
+and puts its password and authenticator secret in the secrets store as
+`test-cheese-id-password` and `test-cheese-id-totp`. Its Cheese ID session is
+kept in `~/dev/platform/secrets/test-cheese-id-session.json`, so most runs
+type no password. A failure leaves a picture in
+`~/dev/platform/artifacts/signed-in-APP.png`.
 
 ### Shared rules (`RULES.md`)
 

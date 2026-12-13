@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# The signed-in check for one app, after its deploy (signed-in.mjs): signs in
+# to the live site with the test account. Does nothing for an app that needs no
+# sign-in or lets in only some people, or while the mini has no test account.
+#
+#   live/signed-in APP
+set -euo pipefail
+app=${1:?usage: signed-in APP}
+here=$(cd "$(dirname "$0")" && pwd -P)
+home=$HOME/dev/platform
+case "$app" in homefile|gather|sat_track) ;; *) echo "signed-in: $app isn't checked."; exit 0 ;; esac
+
+secret() { "$here/../bin/secrets" get "test-cheese-id-$1" 2>/dev/null || true; }
+TEST_PASSWORD=$(secret password); TEST_TOTP=$(secret totp)
+if [ -z "$TEST_PASSWORD" ] || [ -z "$TEST_TOTP" ]; then
+  echo "::warning::signed-in: no test account in the secrets store, so $app's sign-in wasn't checked."
+  exit 0
+fi
+export TEST_PASSWORD TEST_TOTP SESSION_FILE=$home/secrets/test-cheese-id-session.json
+mkdir -p "$home/artifacts"
+export SCREENSHOT=$home/artifacts/signed-in-$app.png
+
+# One at a time: two deploys together would share one code and one session.
+lock=$home/artifacts/signed-in.lock
+for i in $(seq 1 61); do
+  mkdir "$lock" 2>/dev/null && break
+  [ "$i" != 61 ] || { echo "::error::signed-in: another check has held $lock for five minutes." >&2; exit 1; }
+  [ -z "$(find "$lock" -maxdepth 0 -mmin +5 2>/dev/null)" ] || rmdir "$lock" 2>/dev/null || true
+  sleep 5
+done
+trap 'rmdir "$lock" 2>/dev/null || true' EXIT
+
+cd "$here"
+npm ci --silent --no-audit --no-fund
+# Shared by every repo's tests on this Mac: never delete the others' browsers.
+PLAYWRIGHT_SKIP_BROWSER_GC=1 node_modules/.bin/playwright-core install webkit >/dev/null
+node signed-in.mjs "$app"

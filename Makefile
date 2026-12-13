@@ -15,7 +15,7 @@ actionlint:
 	docker run --rm -v "$(CURDIR):/repo:ro" -w /repo $(ACTIONLINT) -color
 
 shellcheck:
-	shellcheck $(filter-out bin/secrets,$(wildcard bin/*)) runner/*.sh queue/*.sh
+	shellcheck $(filter-out bin/secrets,$(wildcard bin/*)) live/signed-in runner/*.sh queue/*.sh
 
 plists:
 	plutil -lint queue/*.plist
@@ -28,9 +28,10 @@ test:
 	bash runner/test-cleanup.sh
 	bash bin/test-check-secrets.sh
 	bash bin/test-secrets.sh
+	cd live && npm ci --silent --no-audit --no-fund && node --test
 
-# No package dependencies to audit; the pinned images are covered by trivy-fs.
+# The signed-in check's one package; the pinned images are covered by trivy-fs.
 audit:
-	@echo "no dependencies"
+	cd live && npm audit
 
 trivy: trivy-fs

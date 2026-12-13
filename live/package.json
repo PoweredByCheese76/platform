@@ -1,0 +1,8 @@
+{
+  "private": true,
+  "description": "The signed-in check after a deploy (README, \"The signed-in check\")",
+  "type": "module",
+  "dependencies": {
+    "playwright-core": "1.65.1"
+  }
+}
