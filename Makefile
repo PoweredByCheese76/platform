@@ -22,12 +22,14 @@ plists:
 
 # queue/site-sync.sh against a scratch homepage and a fake gh, and the
 # runners' Docker cleanup against a fake docker, bin/check-secrets against a
-# fake curl, bin/secrets against a fake gh: no network.
+# fake curl, bin/retry-pull against a fake build, bin/secrets against a fake gh,
+# and the decisions of the watcher and the signed-in check: no network.
 test:
 	bash queue/test-site-sync.sh
 	bash runner/test-cleanup.sh
 	bash bin/test-check-secrets.sh
 	bash bin/test-secrets.sh
+	bash bin/test-retry-pull.sh
 
 # No package dependencies to audit; the pinned images are covered by trivy-fs.
 audit:

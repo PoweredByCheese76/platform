@@ -151,7 +151,10 @@ Each app has:
   app that runs an upstream image (pinned by digest in its `k8s/`) and builds
   none sets `IMAGES=false` and `DEPLOY=true`. Images
   are named `$(RUN)-<name>:$(TAG)` locally and `$(IMAGE_PREFIX)/<name>:$(TAG)`
-  when pushed. Containers and volumes a target makes are named `$(RUN)-<name>`
+  when pushed. `$(RETRY_PULL)` goes before every `docker build` and `docker pull`
+  (`$(RETRY_PULL) docker build --pull …`): public registries limit how often the
+  home's one address may pull, and it tries again then, and only then
+  (`bin/retry-pull`). Containers and volumes a target makes are named `$(RUN)-<name>`
   or carry `$(CI_LABEL)`, so the runner's cleanup finds them; in CI, compose
   projects are already named `$(RUN)` (`COMPOSE_PROJECT_NAME`). Jobs of
   different apps run at the same time, so no fixed `container_name:` and no
