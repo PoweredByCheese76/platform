@@ -93,7 +93,7 @@ previews() { docker ps -a --filter "label=$label" --format "{{.Label \"$label\"}
 up() {
   identify "$@"
   if ! make -n preview PREVIEW=x >/dev/null 2>&1; then echo "$app has no preview target"; return 0; fi
-  local host token p code started
+  local host token p code started shown=${COMMIT:-$TAG}
   host=$("$tailscale" status --json | jq -r '.CertDomains[0] // empty') || die "Tailscale isn't running on this Mac"
   [ -n "$host" ] || die "HTTPS certificates are off for this tailnet (Tailscale admin console, DNS)"
   remove
@@ -128,7 +128,7 @@ up() {
     curl -s -o /dev/null --retry 6 --retry-delay 5 --retry-all-errors -m 60 "https://$host:$p/" || { remove; die "https://$host:$p/ doesn't answer"; }
   done
 
-  local body="**Preview:** https://$host:$port/ (commit ${TAG:0:7})"
+  local body="**Preview:** https://$host:$port/ (commit ${shown:0:7})"
   if docker inspect "$id-front" >/dev/null 2>&1; then
     body="$body
 **Signed in** as the test account: https://$host:$port/__preview/sign-in"

@@ -126,6 +126,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR: ${{ github.event.pull_request.number }}
+          COMMIT: ${{ github.event.pull_request.head.sha }} # GITHUB_SHA is the merge being tested
         run: TAG="$GITHUB_SHA" "$PLATFORM/bin/preview" up "${GITHUB_REPOSITORY#*/}" "$PR" || echo "::warning::No preview for this commit (this step's log says why)"
       # Only apps with images have a clean target (README, "App contract").
       - if: always() && env.IMAGES == 'true'
