@@ -18,7 +18,7 @@
 #   anything else, or a rescan: code=true
 #
 # Needs: EVENT, SHA, REPO, DEFAULT_BRANCH, REF, RESCAN, GH_TOKEN (contents and
-# deployments: read), and a checkout with at least 2 commits of history.
+# actions: read), and a checkout with at least 2 commits of history.
 set -euo pipefail
 
 out=${GITHUB_OUTPUT:-/dev/stdout}
@@ -39,16 +39,18 @@ case "$EVENT" in
     ;;
   push|workflow_dispatch)
     [ "$REF" = "refs/heads/$DEFAULT_BRANCH" ] || say true "not the default branch"
-    # The newest production deployment that succeeded.
+    # The commit of the newest run whose deploy job succeeded (the Actions
+    # API: the stub grants no deployments permission).
     deployed=""
-    for id in $(gh api "repos/$REPO/deployments?environment=production&per_page=10" --jq '.[].id' 2>/dev/null || true); do
-      state=$(gh api "repos/$REPO/deployments/$id/statuses?per_page=1" --jq '.[0].state // empty' 2>/dev/null || true)
-      if [ "$state" = success ]; then
-        deployed=$(gh api "repos/$REPO/deployments/$id" --jq .sha)
+    for run in $(gh api "repos/$REPO/actions/runs?branch=$DEFAULT_BRANCH&status=completed&per_page=30" \
+        --jq '.workflow_runs[] | select(.path == ".github/workflows/ci.yml") | "\(.id):\(.head_sha)"' 2>/dev/null || true); do
+      if [ -n "$(gh api "repos/$REPO/actions/runs/${run%%:*}/jobs?per_page=50" \
+          --jq '.jobs[] | select((.name | endswith("Deploy to the Raspberry Pi cluster")) and .conclusion == "success") | .id' 2>/dev/null)" ]; then
+        deployed=${run#*:}
         break
       fi
     done
-    [ -n "$deployed" ] || say true "no successful production deployment found"
+    [ -n "$deployed" ] || say true "no successful deploy in the last 30 runs"
     [ "$deployed" = "$SHA" ] && say true "this commit is already deployed; deploying it again"
     # compare lists at most 300 files: more than that is never docs-only.
     files=$(gh api "repos/$REPO/compare/$deployed...$SHA" --jq 'if (.files | length) >= 300 then "-" else .files[].filename end' 2>/dev/null) ||

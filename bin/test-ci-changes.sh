@@ -45,10 +45,9 @@ mkdir bin
 cat > bin/gh <<'GH'
 #!/usr/bin/env bash
 case "$*" in
-  *"deployments?"*) printf '%s\n' 2 1 ;;
-  *deployments/2/statuses*) echo failure ;;
-  *deployments/1/statuses*) echo success ;;
-  *deployments/1*) echo deployedsha ;;
+  *"actions/runs?"*) printf '%s\n' 12:newersha 11:deployedsha ;;
+  *runs/12/jobs*) ;;
+  *runs/11/jobs*) echo 99 ;;
   *compare/deployedsha...*) printf '%s\n' $FILES ;;
   *) exit 1 ;;
 esac

@@ -27,7 +27,7 @@ jobs:
     runs-on: [self-hosted, ci]
     permissions:
       contents: read
-      deployments: read
+      actions: read
     outputs:
       images: ${{ steps.read.outputs.images }}
       deploy: ${{ steps.read.outputs.deploy }}
