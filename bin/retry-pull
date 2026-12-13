@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Runs a command that pulls images (docker build, docker pull), and runs it
+# again when a registry refused it for asking too often: every runner shares
+# the home's one address, and public registries limit what it may pull without
+# signing in. Up to five tries, 30, 60, 120 and 240 seconds apart. Any other
+# failure, such as a broken Dockerfile, fails at once with its own status.
+# In a Makefile that includes ci.mk: $(RETRY_PULL) docker build ...
+#
+#   bin/retry-pull COMMAND [ARGS...]
+set -uo pipefail
+[ $# -gt 0 ] || { echo "usage: retry-pull COMMAND [ARGS...]" >&2; exit 2; }
+
+log=$(mktemp "${TMPDIR:-/tmp}/retry-pull.XXXXXX")
+trap 'rm -f "$log"' EXIT
+wait=${RETRY_PULL_WAIT:-30}
+for try in 1 2 3 4 5; do
+  # Both streams are shown as they come, and kept to look for the refusal.
+  "$@" 2>&1 | tee "$log"
+  status=${PIPESTATUS[0]}
+  [ "$status" = 0 ] && exit 0
+  grep -qiE 'toomanyrequests|429 Too Many Requests' "$log" || exit "$status"
+  [ "$try" = 5 ] && break
+  echo "retry-pull: the registry is limiting us (try $try of 5); again in ${wait}s" >&2
+  sleep "$wait"
+  wait=$((wait * 2))
+done
+exit "$status"
