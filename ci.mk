@@ -61,6 +61,8 @@ endif
 # CI sets it from the repository (the setup action); GHCR names are lowercase.
 IMAGE_PREFIX ?= ghcr.io/poweredbycheese76/$(shell printf '%s' '$(APP)' | tr '[:upper:]' '[:lower:]')
 TRIVY_FS_FLAGS ?= --skip-dirs /src/node_modules --skip-dirs /src/.ci
+# Extra flags for each image scan, e.g. --ignore-unfixed.
+TRIVY_IMAGE_FLAGS ?=
 
 .PHONY: ci secret-scan sast trivy-fs
 
@@ -96,6 +98,6 @@ trivy-fs:
 define trivy-image
 mkdir -p $(TMP)
 docker save -o $(TMP)/scan.tar $(1)
-docker run --rm $(CI_LABEL) -v $(TRIVY_CACHE):/root/.cache -v "$(CURDIR)/$(TMP):/in:ro" $(TRIVY) image --severity CRITICAL,HIGH --exit-code 1 --input /in/scan.tar; \
+docker run --rm $(CI_LABEL) -v $(TRIVY_CACHE):/root/.cache -v "$(CURDIR)/$(TMP):/in:ro" $(TRIVY) image $(TRIVY_IMAGE_FLAGS) --severity CRITICAL,HIGH --exit-code 1 --input /in/scan.tar; \
   status=$$?; rm -f $(TMP)/scan.tar; exit $$status
 endef
