@@ -18,7 +18,7 @@ shellcheck:
 	shellcheck $(filter-out bin/secrets,$(wildcard bin/*)) runner/*.sh queue/*.sh
 
 plists:
-	plutil -lint queue/*.plist
+	plutil -lint queue/*.plist watch/*.plist
 
 # queue/site-sync.sh against a scratch homepage and a fake gh, and the
 # runners' Docker cleanup against a fake docker, bin/check-secrets against a
@@ -30,6 +30,7 @@ test:
 	bash bin/test-check-secrets.sh
 	bash bin/test-secrets.sh
 	bash bin/test-retry-pull.sh
+	node --test watch/watch.test.mjs
 
 # No package dependencies to audit; the pinned images are covered by trivy-fs.
 audit:
