@@ -76,7 +76,13 @@ async function main(app) {
     writeFileSync(file, JSON.stringify({ cookies: cookies.filter(c => c.domain.includes('auth.')), origins: [] }), { mode: 0o600 })
 
     const errors = []
-    context.on('weberror', e => errors.push(e.error().message))
+    // A reload cancels the page's fetches still under way, and WebKit reports each as a failed
+    // "access control check": only those, and only while reloading, are not the app's fault.
+    let reloading = false
+    context.on('weberror', e => {
+      const message = e.error().message
+      if (!(reloading && /due to access control checks|Load failed|cancelled/i.test(message))) errors.push(message)
+    })
     await page.close()
     page = await context.newPage()
     await page.goto(url)
@@ -93,7 +99,9 @@ async function main(app) {
       for (const p of context.pages()) if (p.url().startsWith(CHEESE_ID) && await consent(p).count()) await consent(p).first().click().catch(() => {})
       await page.waitForTimeout(250)
     }
+    reloading = true
     await page.reload()
+    reloading = false
     await who.waitFor()
     if (errors.length) throw new Error(`errors on the page: ${errors.join('; ')}`)
     console.log(`signed-in: ${app} signs a person in, and knows them after a reload.`)
