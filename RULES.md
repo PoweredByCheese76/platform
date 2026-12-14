@@ -6,7 +6,7 @@ Kept in PoweredByCheese76/platform RULES.md and copied into each repo's CLAUDE.m
 - Branch, PR, CI on the mini's runners. Claude merges its own PRs and Renovate's once CI is green, workflow changes included, then makes sure main's run deploys. Never a red PR, never another thread's, never G's own hand-made ones.
 - After every push, check that CI started on the new head. After any merge, rebase your other open PRs in that repo. A PR you open is yours until merged or closed with a reason: never leave one stalled, least of all while G is away.
 - G doesn't type commands. Anything that must run on the mini as G: one script that does all of it and deletes itself once it has worked.
-- Leave nothing behind. When the work is done, delete its scripts, logs, screenshots, drafts and test files (in `artifacts/` and anywhere else), and any script G turned out not to need. Keep only what something running, a document or an open task still uses, and say what and why.
+- Leave nothing behind. When the work is done, delete its scripts, logs, screenshots, drafts and test files (in the artifacts folder and anywhere else), and any script G turned out not to need. Keep only what something running, a document or an open task still uses, and say what and why.
 - Rind release tags: push them; no need to ask.
 
 ### Always ask G first
