@@ -35,6 +35,16 @@ export function totp(uri, now = Date.now()) {
   return String(code % 10 ** digits).padStart(digits, '0')
 }
 
+/**
+ * WebKit's message for a request the page at `url` began as it was being left.
+ * It blames access control, which never applies to a site's own address; a
+ * request refused elsewhere, by redirect too, names that other address.
+ */
+export const leftBehind = (message, url) => message.startsWith(`/${new URL(url).host}/`) && message.endsWith(' due to access control checks.')
+
+/** Until the page has what it asked for; an app that keeps a connection open never goes quiet. */
+const settled = page => page.waitForLoadState('networkidle', { timeout: 10_000 }).catch(() => {})
+
 /** Cheese ID's own pages: the name, the code, the password. Once: a second wrong try would lock the account. */
 async function signInToCheeseId(page) {
   await page.goto(`${CHEESE_ID}/ui/login`)
@@ -76,7 +86,10 @@ async function main(app) {
     writeFileSync(file, JSON.stringify({ cookies: cookies.filter(c => c.domain.includes('auth.')), origins: [] }), { mode: 0o600 })
 
     const errors = []
-    context.on('weberror', e => errors.push(e.error().message))
+    context.on('weberror', (e) => {
+      const { message } = e.error()
+      if (!leftBehind(message, url)) errors.push(message)
+    })
     await page.close()
     page = await context.newPage()
     await page.goto(url)
@@ -93,8 +106,10 @@ async function main(app) {
       for (const p of context.pages()) if (p.url().startsWith(CHEESE_ID) && await consent(p).count()) await consent(p).first().click().catch(() => {})
       await page.waitForTimeout(250)
     }
+    await settled(page)
     await page.reload()
     await who.waitFor()
+    await settled(page)
     if (errors.length) throw new Error(`errors on the page: ${errors.join('; ')}`)
     console.log(`signed-in: ${app} signs a person in, and knows them after a reload.`)
   }
