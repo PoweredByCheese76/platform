@@ -80,7 +80,7 @@ hasnt containers gather/3
 echo "5. A new preview is served and commented on; the oldest makes room (3 at most)"
 echo "e cheddar/2 32002 2026-11-01" >> "$T/containers"
 (cd "$T/app" && "$preview" up gather 4) >/dev/null
-has containers 'gather/4 37004'; has serve '^37004 '; has log 'issues/4/comments -f body=.*pbc-preview'
+has containers 'gather/4 36004'; has serve '^36004 '; has log 'issues/4/comments -f body=.*pbc-preview'
 hasnt containers cheddar/2; has containers gather/1; has containers woodworking/8
 grep -q 'docker run .*io.poweredbycheese.runner' "$T/log" && fail "a preview carries a runner's label"
 
