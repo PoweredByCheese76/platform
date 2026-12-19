@@ -98,7 +98,10 @@ async function main(app) {
     // Already in when the app signs a known Cheese ID in by itself.
     const button = page.locator('.cheese-button', { hasText: 'Continue with Cheese ID' })
     await who.or(button).first().waitFor()
-    if (!await who.count()) await button.first().click()
+    // An app that signs a known Cheese ID in by itself covers its sign-in button while it does
+    // (Space Tasking's "Signing in with Cheese ID…" layer): the click then never lands, and needn't.
+    // Whether the person ends up signed in is what the loop below checks.
+    if (!await who.count()) await button.first().click({ timeout: 10_000 }).catch(() => {})
     // The first time, Cheese ID asks whether the app may know who this is, here or in a pop-up.
     const consent = p => p.locator('form[action*="consent"] button[type="submit"]:visible')
     for (const until = Date.now() + 45_000; !await who.count();) {
