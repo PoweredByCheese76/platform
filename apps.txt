@@ -8,7 +8,6 @@ cheddar
 chartbench
 sat_track
 cyclingvigilante
-habit-tracker
 gather
 rind
 cheese-id
