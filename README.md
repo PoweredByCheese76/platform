@@ -323,7 +323,7 @@ Two watchers email G, and each watches the other:
 | Who | Watches | How |
 | --- | --- | --- |
 | The homepage's status service, on the Pis | every app, Cheese ID, and the Mac mini | asks each app's address every 5 minutes; the mini checks in every 5, and is missed after 16 |
-| `watch/watch.mjs`, on the mini | the Pis, every app's NAS backup, the CI runners, the status service, Cheese ID sign-up, the Claude app | a LaunchAgent every 5 minutes |
+| `watch/watch.mjs`, on the mini | the Pis, every app's NAS backup, the CI runners, the status service, Cheese ID sign-up, the Claude app, the iPhone apps the mini installs | a LaunchAgent every 5 minutes |
 
 One email when something stops and one when it is back, never a reminder.
 Something is down at its second miss in a row (about 5 to 10 minutes; a
@@ -333,6 +333,13 @@ internet is down, nothing can be sent until it is back.
 
 A backup is any CronJob with `backup` in its name, so a new app's is watched
 from its first deploy; apps that copy continuously are listed in `watch.json`.
+
+**iPhone apps:** each app in `watch.json`'s `phones` (Whey Sync) is down when
+its installed app's signature has 2 days or less left (a free Apple account
+signs for 7 days and the mini reinstalls daily, so the reinstall is failing),
+or when the app hasn't sent its server anything for 24 hours. `profile` is the
+installed app's provisioning profile, which the app's install script copies
+out; `synced` is a command run in `target` that prints the last sync's time.
 
 **Sign-up:** Kanidm forgets that public sign-up is on whenever it restarts.
 At the second miss the watcher brings `~/dev/cheese-id/repo` up to date, runs

@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { generateKeyPairSync, verify } from 'node:crypto'
-import { BLIND_MISSES, backupJobs, checkIn, learn, news, nodes, repairSignup, runners, statusPage } from './watch.mjs'
+import { BLIND_MISSES, backupJobs, checkIn, learn, news, nodes, phoneApps, profileExpires, repairSignup, runners, statusPage } from './watch.mjs'
 
 const HOUR = 3_600_000
 const T = Date.parse('2026-12-13T20:00:00Z')
@@ -100,4 +100,20 @@ test('the check-in is what the status service verifies', () => {
   const { privateKey, publicKey } = generateKeyPairSync('ed25519')
   const { at, sig } = checkIn(privateKey.export({ type: 'pkcs8', format: 'pem' }), T)
   assert.ok(verify(null, Buffer.from(`heartbeat ${at}`), publicKey, Buffer.from(sig, 'base64')))
+})
+
+test('an iPhone app: its signature 2 days before it runs out, and a day without a sync', () => {
+  const app = (expiresIn, syncedAgo) => phoneApps([{ name: 'Whey Sync', expires: T + expiresIn * HOUR, synced: T - syncedAgo * HOUR }], T)
+  assert.deepEqual(app(49, 23).map(i => i.problem), [undefined, undefined])
+  const [signature, sync] = app(47, 25)
+  assert.equal(signature.id, 'signature:Whey Sync')
+  assert.match(signature.problem, /^runs out Tue 11:00\sAM, and the mini hasn't renewed it/)
+  assert.deepEqual(sync, { id: 'sync:Whey Sync', name: 'Whey Sync on the iPhone', problem: 'hasn\'t sent anything for 25 hours' })
+  assert.match(app(-1, 0)[0].problem, /^ran out/)
+})
+
+test('a provisioning profile\'s expiry', () => {
+  const plist = '<dict><key>CreationDate</key>\n\t<date>2026-12-25T17:58:51Z</date>\n\t<key>ExpirationDate</key>\n\t<date>2027-01-01T17:58:51Z</date></dict>'
+  assert.equal(profileExpires(plist), Date.parse('2027-01-01T17:58:51Z'))
+  assert.ok(Number.isNaN(profileExpires('<dict/>')))
 })
