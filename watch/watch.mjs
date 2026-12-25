@@ -29,6 +29,10 @@ export const BLIND_MISSES = 12
 const BACKUP_HOURS = 26
 // The status page checks every five minutes.
 const STATUS_MS = 20 * 60_000
+// An iPhone app signed with a free Apple account runs for 7 days; its reinstall gets a day's head start on this.
+const SIGNATURE_HOURS = 48
+// Phone apps that send Health data hear about new readings many times a day.
+const SYNC_HOURS = 24
 
 const exec = promisify(execFile)
 const run = async (file, args, options = {}) => (await exec(file, args, { timeout: 45_000, maxBuffer: 32 * 1024 * 1024, ...options })).stdout
@@ -70,6 +74,20 @@ export function statusPage(report, now) {
   return [{ id: 'status-page', name: 'The status page', ...(stale && { problem: 'has stopped checking the apps' }) }]
 }
 
+/**
+ * iPhone apps the mini installs (`config.phones`): `expires` is when the installed app's signature runs out,
+ * `synced` when the app last sent its server anything.
+ */
+export function phoneApps(apps, now) {
+  return apps.flatMap(({ name, expires, synced }) => [
+    { id: `signature:${name}`, name: `${name}'s signature`, ...(expires - now <= SIGNATURE_HOURS * HOUR && { problem: `${expires > now ? 'runs out' : 'ran out'} ${time(expires)}, and the mini hasn't renewed it (why: its install log)` }) },
+    { id: `sync:${name}`, name: `${name} on the iPhone`, ...(now - synced > SYNC_HOURS * HOUR && { problem: `hasn't sent anything for ${Math.round((now - synced) / HOUR)} hours` }) },
+  ])
+}
+
+/** When a provisioning profile (as `security cms -D` prints it) runs out. */
+export const profileExpires = plist => Date.parse(/<key>ExpirationDate<\/key>\s*<date>([^<]+)<\/date>/.exec(plist)?.[1])
+
 function checks(config, now) {
   const kubectl = (...args) => run('kubectl', [...config.kubectl, '--request-timeout=30s', ...args])
   return {
@@ -84,6 +102,15 @@ function checks(config, now) {
       }
       return found
     },
+    'the iPhone apps': async () => phoneApps(await Promise.all(config.phones.map(async ({ name, profile, namespace, target, synced }) => {
+      const app = {
+        name,
+        expires: profileExpires(await run('security', ['cms', '-D', '-i', path(profile)])),
+        synced: Date.parse((await kubectl('-n', namespace, 'exec', ...target, '--', 'sh', '-c', synced)).trim()),
+      }
+      if (Number.isNaN(app.expires) || Number.isNaN(app.synced)) throw new Error(`no times for ${name}`)
+      return app
+    })), now),
     'the CI runners': async () => runners(JSON.parse(await run('gh', ['api', `orgs/${config.org}/actions/runners?per_page=100`]))),
     'the status page': async () => {
       try { return statusPage(await (await get(config.status)).json(), now) }
