@@ -107,7 +107,7 @@ test('an iPhone app: its signature 2 days before it runs out, and a day without 
   assert.deepEqual(app(49, 23).map(i => i.problem), [undefined, undefined])
   const [signature, sync] = app(47, 25)
   assert.equal(signature.id, 'signature:Whey Sync')
-  assert.match(signature.problem, /^runs out Tue 11:00\sAM, and the mini hasn't renewed it/)
+  assert.match(signature.problem, /^runs out Tue 11:00\sAM, and the mini hasn't renewed it$/)
   assert.deepEqual(sync, { id: 'sync:Whey Sync', name: 'Whey Sync on the iPhone', problem: 'hasn\'t sent anything for 25 hours' })
   assert.match(app(-1, 0)[0].problem, /^ran out/)
 })
@@ -116,4 +116,13 @@ test('a provisioning profile\'s expiry', () => {
   const plist = '<dict><key>CreationDate</key>\n\t<date>2026-12-25T17:58:51Z</date>\n\t<key>ExpirationDate</key>\n\t<date>2027-01-01T17:58:51Z</date></dict>'
   assert.equal(profileExpires(plist), Date.parse('2027-01-01T17:58:51Z'))
   assert.ok(Number.isNaN(profileExpires('<dict/>')))
+})
+
+test('an email says what G does to fix it, when the check knows', () => {
+  const renew = 'To renew it, sign in to Xcode on the mini.'
+  const app = { name: 'Whey Sync', expires: T + 47 * HOUR, synced: T, renew }
+  const found = now => ({ phones: { items: phoneApps([app], now) } })
+  const state = learn(learn({}, found(T), T), found(T + 300_000), T + 300_000)
+  const { email } = news(state, T + 300_000)
+  assert.match(email.text, /^Whey Sync's signature runs out Tue 11:00\sAM, and the mini hasn't renewed it, since Sun 12:00\sPM\. To renew it, sign in to Xcode on the mini\.\n$/)
 })

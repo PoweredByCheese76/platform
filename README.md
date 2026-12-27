@@ -340,6 +340,7 @@ signs for 7 days and the mini reinstalls daily, so the reinstall is failing),
 or when the app hasn't sent its server anything for 24 hours. `profile` is the
 installed app's provisioning profile, which the app's install script copies
 out; `synced` is a command run in `target` that prints the last sync's time.
+`renew` is added to the signature email: what G does to renew it.
 
 **Sign-up:** Kanidm forgets that public sign-up is on whenever it restarts.
 At the second miss the watcher brings `~/dev/cheese-id/repo` up to date, runs

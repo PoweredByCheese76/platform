@@ -76,11 +76,11 @@ export function statusPage(report, now) {
 
 /**
  * iPhone apps the mini installs (`config.phones`): `expires` is when the installed app's signature runs out,
- * `synced` when the app last sent its server anything.
+ * `synced` when the app last sent its server anything, and `renew` what G does to renew the signature.
  */
 export function phoneApps(apps, now) {
-  return apps.flatMap(({ name, expires, synced }) => [
-    { id: `signature:${name}`, name: `${name}'s signature`, ...(expires - now <= SIGNATURE_HOURS * HOUR && { problem: `${expires > now ? 'runs out' : 'ran out'} ${time(expires)}, and the mini hasn't renewed it (why: its install log)` }) },
+  return apps.flatMap(({ name, expires, synced, renew }) => [
+    { id: `signature:${name}`, name: `${name}'s signature`, ...(expires - now <= SIGNATURE_HOURS * HOUR && { problem: `${expires > now ? 'runs out' : 'ran out'} ${time(expires)}, and the mini hasn't renewed it`, fix: renew }) },
     { id: `sync:${name}`, name: `${name} on the iPhone`, ...(now - synced > SYNC_HOURS * HOUR && { problem: `hasn't sent anything for ${Math.round((now - synced) / HOUR)} hours` }) },
   ])
 }
@@ -102,9 +102,10 @@ function checks(config, now) {
       }
       return found
     },
-    'the iPhone apps': async () => phoneApps(await Promise.all(config.phones.map(async ({ name, profile, namespace, target, synced }) => {
+    'the iPhone apps': async () => phoneApps(await Promise.all(config.phones.map(async ({ name, profile, namespace, target, synced, renew }) => {
       const app = {
         name,
+        renew,
         expires: profileExpires(await run('security', ['cms', '-D', '-i', path(profile)])),
         synced: Date.parse((await kubectl('-n', namespace, 'exec', ...target, '--', 'sh', '-c', synced)).trim()),
       }
@@ -145,9 +146,9 @@ export function learn(state, found, now) {
     const seen = result.error
       ? [{ id: blind, name: `The watcher's look at ${group}`, problem: 'has failed for an hour (why: ~/dev/platform/artifacts/watch.log)', after: BLIND_MISSES }]
       : [...result.items, { id: blind, name: `The watcher's look at ${group}` }]
-    for (const { id, name, problem, after = MISSES } of seen) {
+    for (const { id, name, problem, fix, after = MISSES } of seen) {
       const was = state[id]
-      if (problem) next[id] = { ...was, name, problem: was?.repaired ? was.problem : problem, after, misses: (was?.misses ?? 0) + 1, since: was?.misses ? was.since : now }
+      if (problem) next[id] = { ...was, name, problem: was?.repaired ? was.problem : problem, fix, after, misses: (was?.misses ?? 0) + 1, since: was?.misses ? was.since : now }
       else if (was) next[id] = { ...was, name, misses: 0 }
     }
     // Something that no longer exists (a runner taken away) isn't down.
@@ -170,7 +171,7 @@ export function news(state, now, notes = []) {
   const more = stopped.length + back.length - 1
   const subject = first ? `${first[1].name}${more > 0 ? ` and ${more} more` : ''}: ${stopped.length ? 'not working' : 'back'}` : notes[0]
   const lines = [
-    ...stopped.map(([, s]) => `${s.name} ${s.problem}, since ${time(s.since)}.`),
+    ...stopped.map(([, s]) => `${s.name} ${s.problem}, since ${time(s.since)}.${s.fix ? ` ${s.fix}` : ''}`),
     ...notes,
     ...back.map(([, s]) => `${s.name} is back to normal, after about ${lasted(now - s.since)}.`),
   ]
