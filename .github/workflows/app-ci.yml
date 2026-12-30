@@ -127,6 +127,7 @@ jobs:
       contents: read
       packages: write
       pull-requests: write # the preview link's comment
+      id-token: write # proves to the admin which app sent its CVE report (cve/report.mjs)
     env:
       IMAGES: ${{ needs.config.outputs.images }}
     steps:
@@ -139,8 +140,16 @@ jobs:
         if: env.IMAGES == 'true'
         run: make smoke TAG="$GITHUB_SHA"
       - name: CVE scan (dependencies and images)
+        id: cve
         if: ${{ !cancelled() }}
         run: make trivy TAG="$GITHUB_SHA"
+      # The scan's findings, skipped ones too, to the admin's Vulnerabilities
+      # page: main's runs and the weekly pass, never a pull request's. It runs
+      # when the scan failed too (those are the findings that matter), and a
+      # report that can't be sent is only a warning.
+      - name: Report the CVEs to the admin
+        if: ${{ !cancelled() && steps.cve.outcome != 'skipped' && github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+        run: node "$PLATFORM/cve/report.mjs" || echo "::warning::The CVE report failed (this step's log says why)"
       # The sign-in lives in a throwaway Docker config for this job only.
       - if: env.IMAGES == 'true' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
         env:

@@ -34,4 +34,5 @@ GitHub Actions reusable workflow (`.github/workflows/app-ci.yml`) + composite ac
 - Deploy secrets reach `make deploy` as `DEPLOY_SECRETS` JSON; read one with `$PLATFORM/bin/secret NAME`.
 - From a LaunchAgent the cluster's LAN address has no route (macOS Local Network privacy); the watcher goes over Tailscale, with the address in `secrets/watch.json`.
 - The repo is public (so public CyclingVigilante can call it): never commit a secret, hostname inventory or kubeconfig.
+- The stub's `id-token: write` lets `cve/report.mjs` prove to the admin which app sent its CVEs (README, The CVE report). Every app's stub needs it before `app-ci.yml` asks for it, or every run fails at startup. The admin accepts only `app-ci.yml@refs/heads/main`.
 - The stub skips fork PRs; never remove that `if:` (public repos would run strangers' code on the Mac).
