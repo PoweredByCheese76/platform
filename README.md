@@ -157,6 +157,18 @@ Markdown, keeps the default. A weekly rescan always checks everything.
 Pull requests from forks never run (the stub's `if:`), so a public repository
 never runs a stranger's code on the Mac.
 
+**The CVE report.** Each Trivy scan (`trivy-fs`, every `trivy-image`) runs a
+second time from the database it just fetched, writing JSON to `.ci/cve/`
+(`fs.json`, `image-<name>.json`) with the findings a `.trivyignore` skips;
+that pass never changes the scan's result. On the default branch (pushes and
+the weekly pass, never pull requests) the image job's next step,
+`cve/report.mjs`, sends them to the admin's Vulnerabilities page
+(admin.poweredbycheese.com/vulnerabilities), which ranks the CVEs that keep
+turning up across the apps. It signs in with the job's GitHub Actions OIDC
+token, which is why the stub grants `id-token: write`: no secret, and the
+admin accepts only tokens from this repository's `app-ci.yml` on `main`, for
+an app's main branch. A report that can't be sent is a warning on the run.
+
 ### App contract
 
 Each app has:

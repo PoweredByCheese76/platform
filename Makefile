@@ -23,7 +23,7 @@ plists:
 # queue/site-sync.sh against a scratch homepage and a fake gh, and the
 # runners' Docker cleanup against a fake docker, bin/check-secrets against a
 # fake curl, bin/retry-pull against a fake build, bin/secrets against a fake gh,
-# and the decisions of the watcher and the signed-in check. Only npm uses the network.
+# the decisions of the watcher and the signed-in check, and the CVE report's reading of Trivy's JSON. Only npm uses the network.
 test:
 	bash queue/test-site-sync.sh
 	bash runner/test-cleanup.sh
@@ -32,7 +32,7 @@ test:
 	bash bin/test-retry-pull.sh
 	bash bin/test-ci-changes.sh
 	bash bin/test-preview.sh
-	node --test watch/watch.test.mjs
+	node --test watch/watch.test.mjs cve/report.test.mjs
 	cd live && npm ci --silent --no-audit --no-fund && node --test
 
 # The signed-in check's one package; the pinned images are covered by trivy-fs.

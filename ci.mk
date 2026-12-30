@@ -91,16 +91,33 @@ SEMGREP_EXCLUDE ?= .output .nuxt .nitro .data dist build .ci
 sast:
 	docker run --rm $(CI_LABEL) -v "$(CURDIR):/src" -w /src $(SEMGREP) semgrep scan --config auto --error $(addprefix --exclude ,$(SEMGREP_EXCLUDE)) .
 
+# Each scan also leaves its findings as JSON in $(CVE_DIR), those a
+# .trivyignore skips included, for the admin's Vulnerabilities page
+# (cve/report.mjs, which app-ci.yml runs on main). That second pass reuses the
+# database the scan just fetched and never changes the scan's own result.
+CVE_DIR := $(TMP)/cve
+CVE_JSON := --severity CRITICAL,HIGH --skip-db-update --show-suppressed --quiet --exit-code 0 --format json
+
 # Dependencies and config. The vulnerability database stays in a volume
 # between runs (the runner's cleanup keeps *-cache volumes), one per runner.
 trivy-fs:
-	docker run --rm $(CI_LABEL) -v $(TRIVY_CACHE):/root/.cache -v "$(CURDIR):/src:ro" $(TRIVY) fs $(TRIVY_FS_FLAGS) --severity CRITICAL,HIGH --exit-code 1 /src
+	mkdir -p $(CVE_DIR)
+	docker run --rm $(CI_LABEL) -v $(TRIVY_CACHE):/root/.cache -v "$(CURDIR):/src:ro" $(TRIVY) fs $(TRIVY_FS_FLAGS) --severity CRITICAL,HIGH --exit-code 1 /src; \
+	  status=$$?; \
+	  docker run --rm $(CI_LABEL) -v $(TRIVY_CACHE):/root/.cache -v "$(CURDIR):/src:ro" -v "$(CURDIR)/$(CVE_DIR):/out" $(TRIVY) fs $(TRIVY_FS_FLAGS) $(CVE_JSON) --output /out/fs.json /src \
+	    || { rm -f $(CVE_DIR)/fs.json; echo "trivy-fs: no JSON report for the admin (the scan's result above stands)"; }; \
+	  exit $$status
 
 # $(call trivy-image,IMAGE:TAG): one built image, saved to a file so trivy
-# needs no Docker socket.
+# needs no Docker socket. Its JSON is $(CVE_DIR)/image-<name>.json, the name
+# being the image's without $(RUN)- and the tag ($(RUN)-web:TAG: image-web.json).
+cve-image-name = $(subst /,_,$(firstword $(subst :, ,$(patsubst $(RUN)-%,%,$(1)))))
 define trivy-image
-mkdir -p $(TMP)
+mkdir -p $(TMP) $(CVE_DIR)
 docker save -o $(TMP)/scan.tar $(1)
 docker run --rm $(CI_LABEL) -v $(TRIVY_CACHE):/root/.cache -v "$(CURDIR)/$(TMP):/in:ro" $(TRIVY) image $(TRIVY_IMAGE_FLAGS) --severity CRITICAL,HIGH --exit-code 1 --input /in/scan.tar; \
-  status=$$?; rm -f $(TMP)/scan.tar; exit $$status
+  status=$$?; \
+  docker run --rm $(CI_LABEL) -v $(TRIVY_CACHE):/root/.cache -v "$(CURDIR)/$(TMP):/in:ro" -v "$(CURDIR)/$(CVE_DIR):/out" $(TRIVY) image $(TRIVY_IMAGE_FLAGS) $(CVE_JSON) --output /out/image-$(call cve-image-name,$(1)).json --input /in/scan.tar \
+    || { rm -f $(CVE_DIR)/image-$(call cve-image-name,$(1)).json; echo "trivy-image: no JSON report for the admin (the scan's result above stands)"; }; \
+  rm -f $(TMP)/scan.tar; exit $$status
 endef
